@@ -60,6 +60,10 @@ const customerSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    favoriteLodges: [{
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Lodge',
+    }],
   },
   {
     timestamps: true,

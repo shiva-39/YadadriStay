@@ -127,6 +127,20 @@ const getMyReviews = async (req, res) => {
 };
 
 /**
+ * Get review statistics for a lodge (public)
+ */
+const getLodgeReviewStats = async (req, res) => {
+  const { lodgeId } = req.params;
+
+  const stats = await Review.getStatisticsForLodge(lodgeId);
+
+  res.json({
+    success: true,
+    data: { stats },
+  });
+};
+
+/**
  * Get reviews for a lodge (public)
  */
 const getLodgeReviews = async (req, res) => {
@@ -463,6 +477,7 @@ module.exports = {
   createReview,
   getMyReviews,
   getLodgeReviews,
+  getLodgeReviewStats,
   getReviewById,
   updateReview,
   deleteReview,

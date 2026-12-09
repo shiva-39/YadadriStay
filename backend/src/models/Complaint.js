@@ -167,7 +167,6 @@ complaintSchema.index({ lodge: 1, status: 1 });
 complaintSchema.index({ assignedTo: 1, status: 1 });
 complaintSchema.index({ category: 1, status: 1 });
 complaintSchema.index({ priority: 1, status: 1 });
-complaintSchema.index({ complaintId: 1 });
 complaintSchema.index({ 'sla.responseDueAt': 1 });
 
 // Pre-save middleware

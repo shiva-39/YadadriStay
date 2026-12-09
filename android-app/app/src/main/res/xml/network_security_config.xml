@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Allow cleartext HTTP for local development -->
+    <domain-config cleartextTrafficPermitted="true">
+        <!-- Android Emulator -->
+        <domain includeSubdomains="true">10.0.2.2</domain>
+        <!-- Localhost for device testing via USB debugging -->
+        <domain includeSubdomains="true">localhost</domain>
+        <!-- Physical device LAN IPs (update as needed) -->
+        <domain includeSubdomains="true">192.168.31.110</domain>
+        <domain includeSubdomains="true">192.168.1.100</domain>
+        <domain includeSubdomains="true">192.168.0.100</domain>
+        <domain includeSubdomains="true">10.0.0.100</domain>
+        <domain includeSubdomains="true">172.16.0.100</domain>
+    </domain-config>
+
+    <!-- Cloud testing tunnels - Allow HTTPS -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">loca.lt</domain>
+        <domain includeSubdomains="true">ngrok-free.dev</domain>
+        <domain includeSubdomains="true">ngrok.io</domain>
+        <domain includeSubdomains="true">trycloudflare.com</domain>
+    </domain-config>
+
+    <!-- Production: Enforce HTTPS -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">api.yadadristay.com</domain>
+    </domain-config>
+
+    <!-- Base config: secure by default -->
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <!-- Debug overrides: Allow user-installed CAs for debugging -->
+    <debug-overrides>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </debug-overrides>
+</network-security-config>

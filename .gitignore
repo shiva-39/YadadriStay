@@ -46,3 +46,33 @@ backend/node_modules/
 *.jar
 *.war
 *.ear
+
+customer-web/node_modules/
+customer-web/dist/
+
+# Environment files (never commit real secrets)
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+**/.env
+**/.env.local
+**/.env.*.local
+
+# Release signing material (never commit)
+android-app/keystore.properties
+android-app/keystore/
+*.jks
+
+# local MongoDB data directory (not source)
+data/
+
+
+# Demo video files and local video tooling (kept on disk, not in the repo)
+*.mp4
+audio-input.mp3
+claude-code-video-toolkit/
+
+# Test coverage output
+coverage/

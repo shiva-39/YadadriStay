@@ -39,10 +39,8 @@ const register = async (req, res) => {
     role,
   });
 
-  // Create role-specific profile
-  if (role === 'customer') {
-    await Customer.create({ _id: user._id });
-  } else if (role === 'lodge_owner') {
+  // Create role-specific profile (only for lodge_owner, customer uses User with role='customer')
+  if (role === 'lodge_owner') {
     await LodgeOwner.create({ _id: user._id });
   }
 
@@ -324,8 +322,14 @@ const updateProfile = async (req, res) => {
  * Change password
  */
 const changePassword = async (req, res) => {
-  const user = req.user;
   const { currentPassword, newPassword } = req.body;
+
+  // The password field is `select: false`, so the document attached by the auth
+  // middleware never carries the hash. Re-load it explicitly for this check.
+  const user = await User.findById(req.user._id).select('+password');
+  if (!user) {
+    throw new UnauthorizedError('User not found');
+  }
 
   // Verify current password
   const isMatch = await user.comparePassword(currentPassword);

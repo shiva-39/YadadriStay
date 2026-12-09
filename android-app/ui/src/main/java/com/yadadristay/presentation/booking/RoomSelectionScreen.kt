@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -70,10 +71,45 @@ import com.yadadristay.presentation.booking.RoomUiModel
 fun RoomSelectionScreen(
     lodgeId: String,
     roomCategoryId: String,
-    viewModel: RoomSelectionViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
+    viewModel: RoomSelectionViewModel = hiltViewModel(),
     onNavigate: (NavigationRoute) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var showCheckInPicker by remember { mutableStateOf(false) }
+    var showCheckOutPicker by remember { mutableStateOf(false) }
+
+    androidx.compose.runtime.LaunchedEffect(lodgeId, roomCategoryId) {
+        viewModel.loadRoomCategory(lodgeId, roomCategoryId)
+    }
+
+    if (showCheckInPicker) {
+        StayDatePickerDialog(
+            initialDate = uiState.checkInDate,
+            onDismiss = { showCheckInPicker = false },
+            onConfirm = { picked ->
+                showCheckInPicker = false
+                val checkOut = uiState.checkOutDate
+                // Check-out always has to be after check-in.
+                val nextDay = shiftDate(picked, 1)
+                viewModel.updateDates(
+                    picked,
+                    if (checkOut != null && checkOut > picked) checkOut else nextDay
+                )
+            }
+        )
+    }
+
+    if (showCheckOutPicker) {
+        StayDatePickerDialog(
+            initialDate = uiState.checkOutDate,
+            onDismiss = { showCheckOutPicker = false },
+            onConfirm = { picked ->
+                showCheckOutPicker = false
+                val checkIn = uiState.checkInDate ?: picked
+                viewModel.updateDates(checkIn, if (picked > checkIn) picked else shiftDate(checkIn, 1))
+            }
+        )
+    }
 
     LoadingOverlay(isLoading = uiState.isLoading && uiState.roomCategory == null) {
         Column(
@@ -82,13 +118,7 @@ fun RoomSelectionScreen(
             TopAppBar(
                 modifier = Modifier.fillMaxWidth(),
                 navigationIcon = {
-                    IconButton(onClick = { /* Navigate back */ }) {
-                        Icon(
-                            imageVector = Icons.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
+                    com.yadadristay.presentation.components.BackButton()
                 },
                 title = {
                     val titleText = uiState.roomCategory?.name ?: str(LocalContext.current, Str.select_room)
@@ -117,6 +147,8 @@ fun RoomSelectionScreen(
                     onDateChange = { checkIn, checkOut ->
                         viewModel.updateDates(checkIn, checkOut)
                     },
+                    onCheckInClick = { showCheckInPicker = true },
+                    onCheckOutClick = { showCheckOutPicker = true },
                     onContinueClick = {
                         val state = uiState
                         if (state.checkInDate != null && state.checkOutDate != null && state.selectedRooms.isNotEmpty()) {
@@ -125,7 +157,7 @@ fun RoomSelectionScreen(
                                 roomCategoryId = roomCategoryId,
                                 checkIn = state.checkInDate!!,
                                 checkOut = state.checkOutDate!!,
-                                guests = state.selectedRooms.sumOf { it.features.size + 1 }, // fallback, ideally from guest picker
+                                guests = (state.roomCategory?.capacity ?: 1) * state.selectedRooms.size,
                                 rooms = state.selectedRooms.size
                             ))
                         }
@@ -151,6 +183,8 @@ fun RoomSelectionContent(
     checkOutDate: String?,
     onRoomToggle: (RoomUiModel) -> Unit,
     onDateChange: (String, String) -> Unit,
+    onCheckInClick: () -> Unit,
+    onCheckOutClick: () -> Unit,
     onContinueClick: () -> Unit,
     modifier: Modifier = Modifier.fillMaxWidth()
 ) {
@@ -173,6 +207,7 @@ fun RoomSelectionContent(
                     verticalAlignment = Alignment.Top
                 ) {
                     Column(
+                        modifier = Modifier.weight(1f).padding(end = 12.dp),
                         horizontalAlignment = Alignment.Start,
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
@@ -223,8 +258,8 @@ fun RoomSelectionContent(
                 DateRangeSelector(
                     checkInDate = checkInDate,
                     checkOutDate = checkOutDate,
-                    onCheckInClick = { /* Show date picker */ },
-                    onCheckOutClick = { /* Show date picker */ }
+                    onCheckInClick = onCheckInClick,
+                    onCheckOutClick = onCheckOutClick
                 )
 
                 DividerItem()
@@ -238,19 +273,19 @@ fun RoomSelectionContent(
                         icon = Icons.Filled.Person,
                         label = str(LocalContext.current, Str.capacity),
                         value = "${roomCategory.capacity} ${str(LocalContext.current, Str.guests)}",
-                        modifier = Modifier.fillMaxWidth(0.33f)
+                        modifier = Modifier.weight(1f)
                     )
                     InfoChip(
                         icon = Icons.Filled.KingBed,
                         label = str(LocalContext.current, Str.bed_type),
                         value = roomCategory.bedType,
-                        modifier = Modifier.fillMaxWidth(0.33f)
+                        modifier = Modifier.weight(1f)
                     )
                     InfoChip(
                         icon = Icons.Filled.Wifi,
-                        label = str(LocalContext.current, Str.write_review), // wifi
-                        value = if (roomCategory.hasWifi) str(LocalContext.current, Str.included) else str(LocalContext.current, Str.not_available),
-                        modifier = Modifier.fillMaxWidth(0.34f)
+                        label = "WiFi",
+                        value = if (roomCategory.hasWifi) "Included" else "Not available",
+                        modifier = Modifier.weight(1f)
                     )
                 }
 
@@ -262,7 +297,7 @@ fun RoomSelectionContent(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = str(LocalContext.current, Str.no_photos_added), // available_rooms
+                        text = "Available rooms",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -316,18 +351,18 @@ fun DateRangeSelector(
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         RoomDateField(
-            label = str(LocalContext.current, 0x7F0F0058),
-            value = checkInDate ?: str(LocalContext.current, 0x7F0F0058),
+            label = str(LocalContext.current, Str.check_in),
+            value = checkInDate ?: "Select date",
             onClick = onCheckInClick,
             icon = Icons.Filled.CalendarMonth,
-            modifier = Modifier.fillMaxWidth(0.5f)
+            modifier = Modifier.weight(1f)
         )
         RoomDateField(
-            label = str(LocalContext.current, 0x7F0F0059),
-            value = checkOutDate ?: str(LocalContext.current, 0x7F0F0059),
+            label = str(LocalContext.current, Str.check_out),
+            value = checkOutDate ?: "Select date",
             onClick = onCheckOutClick,
             icon = Icons.Filled.CalendarMonth,
-            modifier = Modifier.fillMaxWidth(0.5f)
+            modifier = Modifier.weight(1f)
         )
     }
 }
@@ -420,7 +455,7 @@ fun RoomSelectionCard(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = str(LocalContext.current, Str.rating), // room_number
+                        text = "Room ${room.number}",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface
@@ -502,12 +537,12 @@ fun BottomSummaryBar(
             ) {
                 Column {
                     Text(
-                        text = str(LocalContext.current, Str.receive_booking_updates), // selected_rooms
+                        text = "Selected rooms",
                         fontSize = 14.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = "${nights} ${str(LocalContext.current, Str.nights)} · $selectedCount ${str(LocalContext.current, Str.rooms)}",
+                        text = "$nights ${if (nights == 1) "night" else "nights"} · $selectedCount ${if (selectedCount == 1) "room" else "rooms"}",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface
@@ -546,50 +581,103 @@ fun RoomDateField(
     value: String,
     onClick: () -> Unit,
     icon: ImageVector,
-    modifier: Modifier = Modifier.fillMaxWidth()
+    modifier: Modifier = Modifier
 ) {
-    Text(
-        text = label,
-        fontSize = 12.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(start = 4.dp, bottom = 4.dp)
-    )
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+    Column(modifier = modifier) {
+        Text(
+            text = label,
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(12.dp))
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.CenterStart
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp).padding(end = 8.dp)
+                    modifier = Modifier.size(16.dp)
                 )
                 Text(
                     text = value,
-                    fontSize = 14.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    modifier = Modifier.padding(start = 6.dp)
                 )
             }
-            Icon(
-                imageVector = Icons.Filled.KeyboardArrowDown,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 }
 
+/** Calendar date shifted by [days], as `yyyy-MM-dd`. */
+private fun shiftDate(date: String, days: Int): String {
+    return try {
+        val format = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        val parsed = format.parse(date)
+        if (parsed == null) date else format.format(java.util.Date(parsed.time + days * 86_400_000L))
+    } catch (e: Exception) {
+        date
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun StayDatePickerDialog(
+    initialDate: String?,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    val format = remember { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US) }
+    val initialMillis = remember(initialDate) {
+        runCatching { format.parse(initialDate ?: "")?.time }.getOrNull()
+    }
+    val state = androidx.compose.material3.rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+
+    androidx.compose.material3.DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val millis = state.selectedDateMillis
+                    if (millis != null) onConfirm(format.format(java.util.Date(millis)))
+                }
+            ) { Text("OK") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    ) {
+        androidx.compose.material3.DatePicker(state = state)
+    }
+}
+
 fun calculateNights(checkIn: String?, checkOut: String?): Int {
+    if (checkIn.isNullOrBlank() || checkOut.isNullOrBlank()) return 1
+    return try {
+        val format = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        val inDate = format.parse(checkIn) ?: return 1
+        val outDate = format.parse(checkOut) ?: return 1
+        val nights = ((outDate.time - inDate.time) / 86_400_000L).toInt()
+        if (nights > 0) nights else 1
+    } catch (e: Exception) {
+        1
+    }
+}
+
+fun calculateNightsUnused(checkIn: String?, checkOut: String?): Int {
     // Simplified - return 1 for now
     return 1
 }

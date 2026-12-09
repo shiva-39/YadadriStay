@@ -1,12 +1,11 @@
-﻿package com.yadadristay.presentation.booking
+package com.yadadristay.presentation.booking
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.yadadristay.domain.model.PaymentOptions
 import com.yadadristay.domain.usecase.booking.GetPaymentOptionsUseCase
 import com.yadadristay.domain.usecase.booking.InitiatePaymentUseCase
-import com.yadadristay.domain.usecase.booking.PaymentOptions
 import com.yadadristay.domain.usecase.booking.PaymentMethod
-import com.yadadristay.domain.usecase.booking.UpiApp
 import com.yadadristay.domain.util.Result
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,7 +23,8 @@ class PaymentViewModel @Inject constructor(
     val uiState: StateFlow<PaymentUiState> = _uiState
 
     fun loadPaymentOptions(bookingId: String) {
-        _uiState.value = _uiState.value.copy(isLoading = true)
+        // Keep the booking id: it is required to submit the payment afterwards.
+        _uiState.value = _uiState.value.copy(bookingId = bookingId, isLoading = true, errorMessage = null)
 
         viewModelScope.launch {
             val result = getPaymentOptionsUseCase(bookingId)
@@ -35,7 +35,8 @@ class PaymentViewModel @Inject constructor(
                 is Result.Success -> {
                     _uiState.value = _uiState.value.copy(
                         paymentOptions = toPaymentOptionsUiModel(result.data),
-                        upiQRCode = null // Would come from API
+                        upiQRCode = result.data.qrCodeUrl,
+                        upiId = _uiState.value.upiId.ifBlank { result.data.upiId }
                     )
                 }
                 is Result.Error -> {
@@ -46,25 +47,65 @@ class PaymentViewModel @Inject constructor(
     }
 
     fun selectPaymentMethod(method: com.yadadristay.presentation.booking.PaymentMethod) {
-        _uiState.value = _uiState.value.copy(selectedPaymentMethod = method)
+        _uiState.value = _uiState.value.copy(selectedPaymentMethod = method, errorMessage = null)
+    }
+
+    fun onUpiIdChange(value: String) {
+        _uiState.value = _uiState.value.copy(upiId = value, errorMessage = null)
+    }
+
+    fun onTransactionRefChange(value: String) {
+        _uiState.value = _uiState.value.copy(transactionRef = value, errorMessage = null)
+    }
+
+    fun onScreenshotSelected(path: String) {
+        _uiState.value = _uiState.value.copy(screenshotPath = path, errorMessage = null)
+    }
+
+    fun clearError() {
+        _uiState.value = _uiState.value.copy(errorMessage = null)
     }
 
     fun initiatePayment() {
         val state = _uiState.value
-        _uiState.value = _uiState.value.copy(isProcessing = true)
+        val options = state.paymentOptions ?: return
+        val bookingId = state.bookingId ?: return
+
+        // The API rejects a payment without the payer's UPI details and proof.
+        if (state.upiId.isBlank()) {
+            _uiState.value = state.copy(errorMessage = "Enter the UPI ID you paid from")
+            return
+        }
+        if (state.transactionRef.isBlank()) {
+            _uiState.value = state.copy(errorMessage = "Enter the UPI transaction reference")
+            return
+        }
+        if (state.screenshotPath.isNullOrBlank()) {
+            _uiState.value = state.copy(errorMessage = "Attach the payment screenshot")
+            return
+        }
+
+        _uiState.value = state.copy(isProcessing = true, errorMessage = null)
 
         viewModelScope.launch {
             val domainMethod = toDomainPaymentMethod(state.selectedPaymentMethod)
             val result = initiatePaymentUseCase(
-                bookingId = state.bookingId!!,
-                paymentMethod = domainMethod
+                bookingId = bookingId,
+                paymentMethod = domainMethod,
+                amount = options.advanceAmount.toDouble(),
+                upiId = state.upiId,
+                transactionId = state.transactionRef,
+                screenshot = state.screenshotPath
             )
 
             _uiState.value = _uiState.value.copy(isProcessing = false)
 
             when (result) {
                 is Result.Success -> {
-                    // Navigate to confirmation handled by caller
+                    _uiState.value = _uiState.value.copy(
+                        paymentSubmitted = true,
+                        successMessage = "Payment submitted. It will be verified by the lodge owner."
+                    )
                 }
                 is Result.Error -> {
                     _uiState.value = _uiState.value.copy(errorMessage = result.exception.message)
@@ -82,6 +123,9 @@ class PaymentViewModel @Inject constructor(
 
     private fun toPaymentOptionsUiModel(options: PaymentOptions): PaymentOptionsUiModel = PaymentOptionsUiModel(
         totalAmount = options.totalAmount,
+        advanceAmount = options.advanceAmount,
+        upiId = options.upiId,
+        qrCodeUrl = options.qrCodeUrl,
         upiApps = options.upiApps.map { UpiAppUiModel(it.name, it.icon) }
     )
 }
@@ -93,11 +137,19 @@ data class PaymentUiState(
     val isLoading: Boolean = false,
     val isProcessing: Boolean = false,
     val errorMessage: String? = null,
-    val bookingId: String? = null
+    val successMessage: String? = null,
+    val paymentSubmitted: Boolean = false,
+    val bookingId: String? = null,
+    val upiId: String = "",
+    val transactionRef: String = "",
+    val screenshotPath: String? = null
 )
 
 data class PaymentOptionsUiModel(
     val totalAmount: Int,
+    val advanceAmount: Int = 0,
+    val upiId: String = "",
+    val qrCodeUrl: String = "",
     val upiApps: List<UpiAppUiModel> = listOf(
         UpiAppUiModel("GPay", "🇮🇳"),
         UpiAppUiModel("PhonePe", "📱"),

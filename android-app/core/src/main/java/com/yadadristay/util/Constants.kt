@@ -13,25 +13,42 @@ object Constants {
     private const val DEVICE_BASE_URL = "http://192.168.31.110:5000/api/"
     private const val DEVICE_IMAGE_BASE_URL = "http://192.168.31.110:5000"
 
-    // Production (HTTPS)
-    private const val PROD_BASE_URL = "https://api.yadadristay.com/api/"
-    private const val PROD_IMAGE_BASE_URL = "https://api.yadadristay.com"
+    // Cloud Testing via cloudflared (for Firebase Test Lab / gcloud)
+    // Update this when cloudflared URL changes
+    private const val NGROK_BASE_URL = "https://required-primary-yellow-auckland.trycloudflare.com/api/"
+    private const val NGROK_IMAGE_BASE_URL = "https://required-primary-yellow-auckland.trycloudflare.com"
 
-    // Active configuration - change based on build variant or runtime
-    // Options: "emulator", "device", "production"
-    private const val ACTIVE_ENV = "device" // Change to "device" for physical device testing
+    // Production (HTTPS) - the Node backend deployed on Railway.
+    private const val PROD_BASE_URL = "https://backend-production-befdb2c7.up.railway.app/api/"
+    private const val PROD_IMAGE_BASE_URL = "https://backend-production-befdb2c7.up.railway.app"
+
+    // Chosen by the build variant (see core/build.gradle.kts): debug talks to the local
+    // backend, release to PROD_BASE_URL, so a release APK can never point at a dev machine.
+    // Options: "emulator", "device", "ngrok", "production"
+    private val ACTIVE_ENV: String = com.yadadristay.core.BuildConfig.API_ENV
+
+    // Set with -PapiBaseUrl=... when a release has to point somewhere else
+    // (staging host, a different domain) without touching this file.
+    private val OVERRIDE_BASE_URL: String = com.yadadristay.core.BuildConfig.API_BASE_URL_OVERRIDE
+
+    private val hasOverride: Boolean get() = OVERRIDE_BASE_URL.isNotBlank()
 
     val BASE_URL: String
-        get() = when (ACTIVE_ENV) {
-            "device" -> DEVICE_BASE_URL
-            "production" -> PROD_BASE_URL
+        get() = when {
+            hasOverride -> OVERRIDE_BASE_URL.trimEnd('/') + "/"
+            ACTIVE_ENV == "device" -> DEVICE_BASE_URL
+            ACTIVE_ENV == "ngrok" -> NGROK_BASE_URL
+            ACTIVE_ENV == "production" -> PROD_BASE_URL
             else -> EMULATOR_BASE_URL
         }
 
     val IMAGE_BASE_URL: String
-        get() = when (ACTIVE_ENV) {
-            "device" -> DEVICE_IMAGE_BASE_URL
-            "production" -> PROD_IMAGE_BASE_URL
+        get() = when {
+            // The override carries the /api/ suffix; images are served from the host root.
+            hasOverride -> OVERRIDE_BASE_URL.trimEnd('/').removeSuffix("/api")
+            ACTIVE_ENV == "device" -> DEVICE_IMAGE_BASE_URL
+            ACTIVE_ENV == "ngrok" -> NGROK_IMAGE_BASE_URL
+            ACTIVE_ENV == "production" -> PROD_IMAGE_BASE_URL
             else -> EMULATOR_IMAGE_BASE_URL
         }
 

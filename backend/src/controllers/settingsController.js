@@ -146,10 +146,50 @@ const uploadUpiQrCode = async (req, res) => {
   });
 };
 
+/**
+ * Get public platform settings (no auth required)
+ */
+const getPublicSettings = async (req, res) => {
+  const settings = await AdminSettings.getSettings();
+
+  // Return only public-safe settings
+  const publicSettings = {
+    platformName: settings.platformName,
+    platformTagline: settings.platformTagline,
+    supportEmail: settings.supportEmail,
+    supportPhone: settings.supportPhone,
+    defaultCommissionRate: settings.defaultCommissionRate,
+    taxPercentage: settings.taxPercentage,
+    platformFeePercentage: settings.platformFeePercentage,
+    supportedLanguages: settings.supportedLanguages,
+    defaultLanguage: settings.defaultLanguage,
+    defaultCurrency: settings.defaultCurrency,
+    upi: {
+      vpa: settings.upi.vpa,
+      qrCodeUrl: settings.upi.qrCodeUrl,
+    },
+    payments: {
+      defaultAdvancePercentage: settings.payments.defaultAdvancePercentage,
+      acceptedMethods: settings.payments.acceptedMethods,
+    },
+    booking: {
+      minAdvanceBookingDays: settings.booking.minAdvanceBookingDays,
+      maxAdvanceBookingDays: settings.booking.maxAdvanceBookingDays,
+      cancellationPolicy: settings.booking.cancellationPolicy,
+    },
+  };
+
+  res.json({
+    success: true,
+    data: publicSettings,
+  });
+};
+
 module.exports = {
   getSettings,
   getSettingsSection,
   updateSettings,
   updateSettingsSection,
   uploadUpiQrCode,
+  getPublicSettings,
 };

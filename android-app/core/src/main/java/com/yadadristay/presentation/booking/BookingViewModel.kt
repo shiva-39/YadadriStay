@@ -17,7 +17,8 @@ import javax.inject.Inject
 @HiltViewModel
 class BookingViewModel @Inject constructor(
     private val getBookingSummaryUseCase: GetBookingSummaryUseCase,
-    private val createBookingUseCase: CreateBookingUseCase
+    private val createBookingUseCase: CreateBookingUseCase,
+    private val getProfileUseCase: com.yadadristay.domain.usecase.user.GetProfileUseCase
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(BookingUiState())
@@ -47,6 +48,12 @@ class BookingViewModel @Inject constructor(
 
             when (result) {
                 is Result.Success -> {
+                    android.util.Log.d(
+                        "BOOKSUM",
+                        "nights=${result.data.numberOfNights} rooms=${result.data.numberOfRooms} " +
+                            "charges=${result.data.roomCharges} tax=${result.data.taxesAndFees} " +
+                            "total=${result.data.totalAmount} in=${result.data.checkInDate} out=${result.data.checkOutDate}"
+                    )
                     _uiState.value = _uiState.value.copy(
                         bookingSummary = toBookingSummaryUiModel(result.data),
                         bookingId = result.data.bookingId
@@ -89,7 +96,8 @@ class BookingViewModel @Inject constructor(
 
     fun confirmBooking() {
         val state = _uiState.value
-        if (!state.termsAccepted || state.guestDetails.any { !it.isValid }) return
+        // all{} is true for an empty list, so the emptiness check has to be explicit.
+        if (!state.termsAccepted || state.guestDetails.isEmpty() || state.guestDetails.any { !it.isValid }) return
 
         _uiState.value = _uiState.value.copy(isLoading = true)
 
@@ -126,6 +134,24 @@ class BookingViewModel @Inject constructor(
         _checkOut = checkOut
         _guests = guests
         _rooms = rooms
+
+        // The primary guest is the signed-in customer, prefilled so nobody has to
+        // type their own name and phone again to complete a booking.
+        if (_uiState.value.guestDetails.isEmpty()) {
+            val profile = when (val r = getProfileUseCase()) {
+                is Result.Success -> r.data
+                is Result.Error -> null
+            }
+            _uiState.value = _uiState.value.copy(
+                guestDetails = listOf(
+                    GuestDetailUiModel(
+                        fullName = profile?.fullName.orEmpty(),
+                        email = profile?.email.orEmpty(),
+                        phone = profile?.phone.orEmpty()
+                    )
+                )
+            )
+        }
     }
 
     private fun toDomainGuestDetail(ui: GuestDetailUiModel): GuestDetail = GuestDetail(
@@ -191,5 +217,5 @@ data class GuestDetailUiModel(
     val idProofError: String? = null
 ) {
     val isValid: Boolean
-        get() = fullName.isNotBlank() && email.isNotBlank() && phone.isNotBlank() && idProof.isNotBlank()
+        get() = fullName.isNotBlank() && phone.isNotBlank()
 }

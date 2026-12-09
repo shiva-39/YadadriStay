@@ -11,7 +11,6 @@ const roomCategorySchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Lodge',
       required: [true, 'Lodge is required'],
-      index: true,
     },
     name: {
       type: String,
@@ -197,6 +196,9 @@ roomCategorySchema.virtual('availableRooms').get(function () {
 
 // Virtual for primary image
 roomCategorySchema.virtual('primaryImage').get(function () {
+  if (!this.images || !Array.isArray(this.images) || this.images.length === 0) {
+    return null;
+  }
   const primary = this.images.find((img) => img.isPrimary);
   return primary ? primary.url : this.images[0]?.url || null;
 });

@@ -11,7 +11,6 @@ const activityLogSchema = new mongoose.Schema(
     user: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
-      index: true,
     },
     userRole: {
       type: String,
@@ -25,7 +24,6 @@ const activityLogSchema = new mongoose.Schema(
     action: {
       type: String,
       required: [true, 'Action is required'],
-      index: true,
     },
     actionCategory: {
       type: String,
@@ -46,7 +44,6 @@ const activityLogSchema = new mongoose.Schema(
         'system',
       ],
       required: true,
-      index: true,
     },
 
     // Target Entity
@@ -72,7 +69,6 @@ const activityLogSchema = new mongoose.Schema(
     },
     entityId: {
       type: mongoose.Schema.Types.ObjectId,
-      index: true,
     },
     entityName: String, // Denormalized for quick display
 
@@ -91,7 +87,6 @@ const activityLogSchema = new mongoose.Schema(
       type: String,
       enum: ['info', 'warning', 'error', 'critical'],
       default: 'info',
-      index: true,
     },
 
     // Status
@@ -99,7 +94,6 @@ const activityLogSchema = new mongoose.Schema(
       type: String,
       enum: ['success', 'failure', 'pending'],
       default: 'success',
-      index: true,
     },
 
     // Error Details (if failure)
@@ -112,7 +106,6 @@ const activityLogSchema = new mongoose.Schema(
     // Correlation
     correlationId: {
       type: String,
-      index: true,
     },
     sessionId: String,
   },
@@ -123,7 +116,7 @@ const activityLogSchema = new mongoose.Schema(
   }
 );
 
-// Indexes
+// Indexes (compound indexes cover individual field queries)
 activityLogSchema.index({ user: 1, createdAt: -1 });
 activityLogSchema.index({ entityType: 1, entityId: 1, createdAt: -1 });
 activityLogSchema.index({ actionCategory: 1, createdAt: -1 });

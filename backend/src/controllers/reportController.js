@@ -10,6 +10,8 @@ const Settlement = require('../models/Settlement');
 const Lodge = require('../models/Lodge');
 const RoomInventory = require('../models/RoomInventory');
 const Review = require('../models/Review');
+const TransportRequest = require('../models/TransportRequest');
+const Complaint = require('../models/Complaint');
 const { NotFoundError, BadRequestError } = require('../utils/errors');
 
 /**
@@ -611,6 +613,63 @@ const exportReport = async (req, res) => {
   });
 };
 
+/**
+ * Get daily report for admin dashboard
+ */
+const getDailyReport = async (req, res) => {
+  const { date } = req.query;
+  const targetDate = date ? new Date(date) : new Date();
+  const startOfDay = new Date(targetDate.setHours(0, 0, 0, 0));
+  const endOfDay = new Date(targetDate.setHours(23, 59, 59, 999));
+
+  const [
+    onlineBookings,
+    offlineBookings,
+    payments,
+    reviews,
+    transportRequests,
+    complaints,
+  ] = await Promise.all([
+    Booking.aggregate([
+      { $match: { createdAt: { $gte: startOfDay, $lte: endOfDay } } },
+      { $group: { _id: '$status', count: { $sum: 1 }, totalAmount: { $sum: '$pricing.totalAmount' } } },
+    ]),
+    OfflineBooking.aggregate([
+      { $match: { createdAt: { $gte: startOfDay, $lte: endOfDay } } },
+      { $group: { _id: '$status', count: { $sum: 1 }, totalAmount: { $sum: '$totalAmount' } } },
+    ]),
+    Payment.aggregate([
+      { $match: { createdAt: { $gte: startOfDay, $lte: endOfDay } } },
+      { $group: { _id: '$status', count: { $sum: 1 }, totalAmount: { $sum: '$amount' } } },
+    ]),
+    Review.aggregate([
+      { $match: { createdAt: { $gte: startOfDay, $lte: endOfDay } } },
+      { $group: { _id: '$status', count: { $sum: 1 }, avgRating: { $avg: '$rating' } } },
+    ]),
+    TransportRequest.aggregate([
+      { $match: { createdAt: { $gte: startOfDay, $lte: endOfDay } } },
+      { $group: { _id: '$status', count: { $sum: 1 } } },
+    ]),
+    Complaint.aggregate([
+      { $match: { createdAt: { $gte: startOfDay, $lte: endOfDay } } },
+      { $group: { _id: '$status', count: { $sum: 1 } } },
+    ]),
+  ]);
+
+  res.json({
+    success: true,
+    data: {
+      date: startOfDay.toISOString().split('T')[0],
+      onlineBookings,
+      offlineBookings,
+      payments,
+      reviews,
+      transportRequests,
+      complaints,
+    },
+  });
+};
+
 module.exports = {
   getOwnerBookingReport,
   getOwnerRevenueReport,
@@ -622,4 +681,5 @@ module.exports = {
   getAdvanceCollectionReport,
   getRefundReport,
   exportReport,
+  getDailyReport,
 };

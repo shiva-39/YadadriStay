@@ -36,6 +36,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -74,10 +75,14 @@ import androidx.compose.material.icons.filled.Web
 @Composable
 fun LodgeDetailScreen(
     lodgeId: String,
-    viewModel: LodgeDetailViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
+    viewModel: LodgeDetailViewModel = hiltViewModel(),
     onNavigate: (NavigationRoute) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    androidx.compose.runtime.LaunchedEffect(lodgeId) {
+        viewModel.loadLodge(lodgeId)
+    }
 
     LoadingOverlay(isLoading = uiState.isLoading && uiState.lodge == null) {
         LazyColumn(
@@ -89,18 +94,14 @@ fun LodgeDetailScreen(
                 TopAppBar(
                     modifier = Modifier.fillMaxWidth(),
                     navigationIcon = {
-                        IconButton(onClick = { /* Navigate back */ }) {
-                            Icon(
-                                imageVector = Icons.Filled.ArrowBack,
-                                contentDescription = "Back",
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
+                        com.yadadristay.presentation.components.BackButton()
                     },
                     title = {
                         Text(
-                            text = str(LocalContext.current, Str.location_contact),
+                            text = uiState.lodge?.name ?: "Lodge",
                             fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     },
@@ -161,11 +162,7 @@ fun LodgeDetailScreen(
                 // Room Categories
                 if (uiState.roomCategories.isNotEmpty()) {
                     item {
-                        SectionHeader(
-                            title = str(LocalContext.current, Str.next_steps),
-                            actionText = str(LocalContext.current, Str.view_all_reviews),
-                            onActionClick = { onNavigate(NavigationRoute.RoomSelection(lodgeId = lodge.id, roomCategoryId = uiState.roomCategories.firstOrNull()?.id ?: "")) }
-                        )
+                        SectionHeader(title = "Rooms")
                     }
                     items(uiState.roomCategories) { category ->
                             RoomCategoryCard(
@@ -222,13 +219,26 @@ fun LodgeDetailScreen(
                 item {
                     BottomBookBar(
                         pricePerNight = lodge.pricePerNight,
-                        onClick = { onNavigate(NavigationRoute.RoomSelection(lodgeId = lodge.id, roomCategoryId = uiState.roomCategories.firstOrNull()?.id ?: "")) }
+                        onClick = {
+                            // Only navigate with a real category id: an empty one builds a
+                            // "room-selection/<id>/" route that matches no destination.
+                            uiState.roomCategories.firstOrNull()?.id
+                                ?.takeIf { it.isNotBlank() }
+                                ?.let { categoryId ->
+                                    onNavigate(
+                                        NavigationRoute.RoomSelection(
+                                            lodgeId = lodge.id,
+                                            roomCategoryId = categoryId
+                                        )
+                                    )
+                                }
+                        }
                     )
                 }
             } else if (!uiState.isLoading) {
                 item {
                     ErrorState(
-                        message = uiState.errorMessage ?: str(LocalContext.current, Str.failed_to_load_profile),
+                        message = uiState.errorMessage ?: "Failed to load lodge details",
                         onRetry = { viewModel.loadLodge(lodgeId) },
                         modifier = Modifier.fillMaxSize().padding(top = 100.dp)
                     )
@@ -256,8 +266,12 @@ fun LodgeHeaderImage(
             contentAlignment = Alignment.Center
         ) {
             if (imageUrl.isNotBlank()) {
-                // Load image with Coil
-                Text(text = "🏨", fontSize = 80.sp)
+                coil.compose.AsyncImage(
+                    model = imageUrl,
+                    contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
             } else {
                 Text(text = "🏨", fontSize = 80.sp)
             }
@@ -330,39 +344,49 @@ fun AmenitiesGrid(
     amenities: List<String>,
     modifier: Modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
 ) {
-    LazyHorizontalGrid(
-        rows = GridCells.Fixed(2),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = modifier
-    ) {
-        items(amenities.size) { index ->
-            val amenity = amenities[index]
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(80.dp),
-                shape = RoundedCornerShape(12.dp),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    // A plain Column of Rows: a horizontal lazy grid needs a bounded height
+    // inside a vertically scrolling parent and crashed without one.
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        amenities.chunked(3).forEach { rowItems ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(text = getAmenityIcon(amenity), fontSize = 24.sp)
-                        Text(
-                            text = amenity,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            textAlign = TextAlign.Center
-                        )
-                    }
+                rowItems.forEach { amenity ->
+                    AmenityCard(amenity = amenity, modifier = Modifier.weight(1f))
                 }
+                repeat(3 - rowItems.size) {
+                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AmenityCard(amenity: String, modifier: Modifier = Modifier) {
+    Card(
+        modifier = modifier.height(80.dp),
+        shape = RoundedCornerShape(12.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(text = getAmenityIcon(amenity), fontSize = 24.sp)
+                Text(
+                    text = amenity,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1
+                )
             }
         }
     }
@@ -411,7 +435,7 @@ fun RoomCategoryCard(
             androidx.compose.foundation.layout.Spacer(modifier = Modifier.width(16.dp))
 
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
@@ -453,10 +477,17 @@ fun RoomCategoryCard(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    text = "₹${category.pricePerNight}/night",
-                    fontSize = 18.sp,
+                    text = "₹${category.pricePerNight}",
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1
+                )
+                Text(
+                    text = "per night",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
                 )
                 if (category.originalPrice != null && category.originalPrice!! > category.pricePerNight) {
                     Text(
@@ -472,11 +503,14 @@ fun RoomCategoryCard(
                         color = MaterialTheme.colorScheme.error
                     )
                 }
-                Text(
-                    text = "${category.availableCount} available",
-                    fontSize = 12.sp,
-                    color = if (category.availableCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                )
+                if (category.availableCount > 0) {
+                    Text(
+                        text = "${category.availableCount} available",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1
+                    )
+                }
             }
 
             Icon(
@@ -712,7 +746,7 @@ fun DescriptionSection(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
-            text = str(LocalContext.current, 0x7F0F006E),
+            text = "About this lodge",
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface

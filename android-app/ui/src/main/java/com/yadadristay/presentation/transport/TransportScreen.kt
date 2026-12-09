@@ -44,6 +44,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -77,7 +78,7 @@ import kotlin.math.roundToInt
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun TransportScreen(
-    viewModel: TransportViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
+    viewModel: TransportViewModel = hiltViewModel(),
     onNavigate: (NavigationRoute) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -104,7 +105,7 @@ fun TransportScreen(
                         titleContentColor = MaterialTheme.colorScheme.onSurface
                     ),
                     actions = {
-                        IconButton(onClick = { /* Book new transport */ }) {
+                        IconButton(onClick = { onNavigate(NavigationRoute.TransportBook) }) {
                             Icon(
                                 imageVector = Icons.Filled.Add,
                                 contentDescription = "Book Transport",
@@ -117,7 +118,7 @@ fun TransportScreen(
 
             // Book New Transport Card
             item {
-                BookTransportCard(onClick = { /* Navigate to booking */ })
+                BookTransportCard(onClick = { onNavigate(NavigationRoute.TransportBook) })
             }
 
             // Filter Chips
@@ -140,28 +141,30 @@ fun TransportScreen(
                 item {
                     EmptyState(
                         icon = Icons.Filled.DirectionsCar,
-                        title = str(LocalContext.current, Str.no_rooms_available),
-                        message = str(LocalContext.current, Str.try_different_dates),
-                        actionText = str(LocalContext.current, Str.profile_book_transport),
-                        onActionClick = { /* Navigate to booking */ },
+                        title = "No transport requests yet",
+                        message = "Request a cab, auto or van for your temple trip and it will show up here.",
+                        actionText = "Book transport",
+                        onActionClick = { onNavigate(NavigationRoute.TransportBook) },
                         modifier = Modifier.padding(top = 100.dp)
                     )
                 }
             } else {
                 item {
-                    LazyColumn(
+                    // Nesting a LazyColumn inside another LazyColumn gives the inner list
+                    // an unbounded max height and crashes on measure, so the cards are
+                    // laid out in a plain Column and the outer list does the scrolling.
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 100.dp)
+                            .padding(horizontal = 16.dp)
+                            .padding(bottom = 100.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(filteredRequests) { request ->
+                        filteredRequests.forEach { request ->
                             TransportCard(
                                 request = request,
                                 onClick = { onNavigate(NavigationRoute.TransportDetail(requestId = request.id)) },
-                                onCancelClick = { viewModel.cancelRequest(request.id) },
-                                onTrackClick = { /* Track driver */ }
+                                onCancelClick = { viewModel.cancelRequest(request.id) }
                             )
                         }
                     }
@@ -205,7 +208,7 @@ fun BookTransportCard(
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                     Text(
-                        text = str(LocalContext.current, Str.profile_reviews),
+                        text = "Book a ride to the temple or station",
                         fontSize = 14.sp,
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
                     )
@@ -225,59 +228,15 @@ fun BookTransportCard(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                TransportTypeChip(
-                    icon = "🚗",
-                    label = str(LocalContext.current, Str.cab),
-                    selected = true
-                )
-                TransportTypeChip(
-                    icon = "🚌",
-                    label = str(LocalContext.current, Str.bus),
-                    selected = false
-                )
-                TransportTypeChip(
-                    icon = "🛺",
-                    label = str(LocalContext.current, Str.auto),
-                    selected = false
-                )
-                TransportTypeChip(
-                    icon = "🏍️",
-                    label = str(LocalContext.current, Str.bike),
-                    selected = false
-                )
-            }
+            Text(
+                text = "Cabs, autos and buses around Yadagirigutta",
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+            )
         }
     }
 }
 
-@Composable
-fun TransportTypeChip(
-    icon: String,
-    label: String,
-    selected: Boolean,
-    modifier: Modifier = Modifier
-) {
-    FilterChip(
-        onClick = { },
-        modifier = modifier
-            .fillMaxWidth()
-            .height(40.dp),
-        label = {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(text = icon, fontSize = 16.sp)
-                Text(text = label, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-            }
-        },
-        selected = selected
-    )
-}
 
 @Composable
 fun TransportFilterChips(
@@ -317,7 +276,6 @@ fun TransportCard(
     request: TransportRequestUiModel,
     onClick: () -> Unit,
     onCancelClick: (String) -> Unit,
-    onTrackClick: () -> Unit,
     modifier: Modifier = Modifier.fillMaxWidth()
 ) {
     Card(
@@ -422,73 +380,31 @@ fun TransportCard(
                 // Actions based on status
                 when (request.status) {
                     TransportStatus.PENDING, TransportStatus.CONFIRMED -> {
-                        Row(
+                        YadadriOutlinedButton(
+                            text = str(LocalContext.current, Str.cancel_ride),
+                            onClick = { onCancelClick(request.id) },
+                            icon = Icons.Filled.Cancel,
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            YadadriButton(
-                                text = str(LocalContext.current, Str.track_driver),
-                                onClick = onTrackClick,
-                                icon = Icons.Filled.GpsFixed,
-                                modifier = Modifier.fillMaxWidth()
+                            colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.error
                             )
-                            YadadriOutlinedButton(
-                                text = str(LocalContext.current, Str.cancel_ride),
-                                onClick = { onCancelClick(request.id) },
-                                icon = Icons.Filled.Cancel,
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                                    contentColor = MaterialTheme.colorScheme.error
-                                )
-                            )
-                        }
-                    }
-                    TransportStatus.IN_PROGRESS -> {
-                        YadadriButton(
-                            text = str(LocalContext.current, Str.track_driver),
-                            onClick = onTrackClick,
-                            icon = Icons.Filled.GpsFixed,
-                            modifier = Modifier.fillMaxWidth()
                         )
                     }
-                    TransportStatus.COMPLETED -> {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            YadadriButton(
-                                text = str(LocalContext.current, Str.view_receipt),
-                                onClick = onClick,
-                                icon = Icons.Filled.Receipt,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            YadadriOutlinedButton(
-                                text = str(LocalContext.current, Str.view_receipt),
-                                onClick = { /* Book same route */ },
-                                icon = Icons.Filled.Refresh,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
+                    TransportStatus.ARRANGED, TransportStatus.IN_PROGRESS -> {
+                        Text(
+                            text = "The lodge will call you with the driver and vehicle details.",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-                    TransportStatus.CANCELLED -> {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            YadadriButton(
-                                text = str(LocalContext.current, Str.view_booking_details),
-                                onClick = onClick,
-                                icon = Icons.Filled.Visibility,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            YadadriOutlinedButton(
-                                text = str(LocalContext.current, Str.view_receipt),
-                                onClick = { /* Book same route */ },
-                                icon = Icons.Filled.Refresh,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
+                    TransportStatus.COMPLETED, TransportStatus.CANCELLED -> {
+                        YadadriButton(
+                            text = str(LocalContext.current, Str.view_booking_details),
+                            onClick = onClick,
+                            icon = Icons.Filled.Visibility,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
             }
@@ -501,7 +417,7 @@ fun TransportStatusChip(status: TransportStatus) {
     val (bgColor, textColor) = when (status) {
         TransportStatus.PENDING -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
         TransportStatus.CONFIRMED -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
-        TransportStatus.IN_PROGRESS -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+        TransportStatus.ARRANGED, TransportStatus.IN_PROGRESS -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
         TransportStatus.COMPLETED -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
         TransportStatus.CANCELLED -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
     }

@@ -19,8 +19,7 @@ const paymentSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Booking',
       required: [true, 'Booking is required'],
-      unique: true,
-      index: true,
+      unique: true, // unique implies index
     },
     customer: {
       type: mongoose.Schema.Types.ObjectId,
@@ -60,7 +59,6 @@ const paymentSchema = new mongoose.Schema(
         },
         trim: true,
         uppercase: true,
-        index: true,
       },
       transactionDate: Date,
       bankReference: String,

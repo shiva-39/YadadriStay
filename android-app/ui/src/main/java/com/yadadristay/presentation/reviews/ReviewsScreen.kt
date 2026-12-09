@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -69,10 +70,14 @@ import kotlin.math.roundToInt
 @Composable
 fun ReviewsScreen(
     lodgeId: String,
-    viewModel: ReviewsViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
+    viewModel: ReviewsViewModel = hiltViewModel(),
     onNavigate: (NavigationRoute) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    androidx.compose.runtime.LaunchedEffect(lodgeId) {
+        viewModel.loadReviews(lodgeId)
+    }
 
     LoadingOverlay(isLoading = uiState.isLoading && uiState.reviews.isEmpty()) {
         LazyColumn(
@@ -84,13 +89,7 @@ fun ReviewsScreen(
                 TopAppBar(
                     modifier = Modifier.fillMaxWidth(),
                     navigationIcon = {
-                        IconButton(onClick = { /* Navigate back */ }) {
-                            Icon(
-                                imageVector = Icons.Filled.ArrowBack,
-                                contentDescription = "Back",
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
+                        com.yadadristay.presentation.components.BackButton()
                     },
                     title = {
                         Text(
@@ -105,7 +104,12 @@ fun ReviewsScreen(
                     ),
                     actions = {
                         if (uiState.canWriteReview) {
-                            IconButton(onClick = { onNavigate(NavigationRoute.WriteReview(bookingId = uiState.bookingIdForReview ?: "")) }) {
+                            IconButton(onClick = {
+                                // Empty id would build "write-review/", which has no destination.
+                                uiState.bookingIdForReview?.takeIf { it.isNotBlank() }?.let { bookingId ->
+                                    onNavigate(NavigationRoute.WriteReview(bookingId = bookingId))
+                                }
+                            }) {
                                 Icon(
                                     imageVector = Icons.Filled.Edit,
                                     contentDescription = "Write Review",
@@ -223,7 +227,7 @@ fun ReviewSummaryCard(
                         }
                     }
                     Text(
-                        text = str(LocalContext.current, Str.available_rooms), // based_on_reviews
+                        text = "Based on all reviews",
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -539,7 +543,7 @@ fun ReviewCard(
                             modifier = Modifier.size(16.dp).padding(end = 4.dp)
                         )
                         Text(
-                            text = str(LocalContext.current, Str.how_was_your_stay), // helpful
+                            text = "Helpful",
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

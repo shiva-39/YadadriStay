@@ -16,7 +16,7 @@ const { uploadLodgeImage, uploadLodgeDocument, deleteFile } = require('../utils/
 const { NotFoundError, ForbiddenError, BadRequestError, ConflictError } = require('../utils/errors');
 
 /**
- * Search lodges (public)
+ * Search lodges (public) - Optimized to avoid N+1 queries
  */
 const searchLodges = async (req, res) => {
   const {
@@ -49,28 +49,105 @@ const searchLodges = async (req, res) => {
     search,
   });
 
-  // If dates provided, filter by availability
+  const lodgeIds = lodges.map(l => l._id);
+
+  // If dates provided, fetch availability in bulk to avoid N+1 queries
+  let categoriesByLodge = new Map();
+  let inventoryMap = new Map();
+
   if (checkInDate && checkOutDate) {
+    // 1. Fetch all room categories for these lodges in one query
+    const categoryQuery = { lodge: { $in: lodgeIds }, isActive: true };
+    if (acType) categoryQuery.acType = acType;
+    if (minPrice || maxPrice) {
+      categoryQuery['pricing.basePrice'] = {};
+      if (minPrice) categoryQuery['pricing.basePrice'].$gte = parseFloat(minPrice);
+      if (maxPrice) categoryQuery['pricing.basePrice'].$lte = parseFloat(maxPrice);
+    }
+
+    const allCategories = await RoomCategory.find(categoryQuery)
+      .sort({ lodge: 1, displayOrder: 1, 'pricing.basePrice': 1 });
+
+    // Group categories by lodge
+    for (const cat of allCategories) {
+      const lodgeIdStr = cat.lodge.toString();
+      if (!categoriesByLodge.has(lodgeIdStr)) {
+        categoriesByLodge.set(lodgeIdStr, []);
+      }
+      categoriesByLodge.get(lodgeIdStr).push(cat);
+    }
+
+    // 2. Fetch all inventory for these categories and date range in one query
+    const categoryIds = allCategories.map(c => c._id);
+    const checkIn = new Date(checkInDate);
+    const checkOut = new Date(checkOutDate);
+    const dates = [];
+    for (let d = new Date(checkIn); d < checkOut; d.setDate(d.getDate() + 1)) {
+      dates.push(new Date(d));
+    }
+
+    const inventory = await RoomInventory.find({
+      roomCategory: { $in: categoryIds },
+      date: { $in: dates },
+    });
+
+    // Build inventory map for quick lookup
+    for (const inv of inventory) {
+      const catIdStr = inv.roomCategory.toString();
+      const dateStr = inv.date.toISOString().split('T')[0];
+      if (!inventoryMap.has(catIdStr)) {
+        inventoryMap.set(catIdStr, {});
+      }
+      inventoryMap.get(catIdStr)[dateStr] = inv.availableRooms;
+    }
+
+    // 3. Compute availability and pricing for each lodge
     const availableLodges = [];
 
     for (const lodge of lodges) {
-      const categories = await RoomCategory.getWithAvailability(
-        lodge._id,
-        checkInDate,
-        checkOutDate,
-        {
-          acType,
-          minCapacity: parseInt(adults) + parseInt(children),
-          maxPrice: maxPrice ? parseFloat(maxPrice) : undefined,
-          onlyAvailable: true,
+      const lodgeCategories = categoriesByLodge.get(lodge._id.toString()) || [];
+      const categoriesWithAvailability = [];
+
+      for (const cat of lodgeCategories) {
+        // Compute availability from inventory map
+        const catInventory = inventoryMap.get(cat._id.toString()) || {};
+        const availability = dates.map(date => {
+          const dateStr = date.toISOString().split('T')[0];
+          return {
+            date: dateStr,
+            available: catInventory[dateStr] ?? cat.totalRooms,
+            total: cat.totalRooms,
+          };
+        });
+
+        const minAvailable = Math.min(...availability.map(a => a.available));
+        
+        // Calculate price
+        const priceInfo = cat.calculatePrice(checkInDate, checkOutDate);
+
+        if (minAvailable > 0 || true) { // Include all categories, filter later if needed
+          categoriesWithAvailability.push({
+            ...cat.toObject(),
+            availability,
+            minAvailable,
+            priceInfo,
+            canBook: minAvailable > 0,
+          });
         }
+      }
+
+      // Filter by capacity and availability
+      const minCapacity = parseInt(adults) + parseInt(children);
+      const filteredCategories = categoriesWithAvailability.filter(c => 
+        c.capacity.maxOccupancy >= minCapacity && c.canBook
       );
 
-      if (categories.length > 0) {
+      if (filteredCategories.length > 0) {
+        const minPriceValue = Math.min(...filteredCategories.map(c => c.priceInfo.total));
         availableLodges.push({
           ...lodge.toObject(),
-          availableCategories: categories,
-          minPrice: Math.min(...categories.map(c => c.priceInfo.total)),
+          availableCategories: filteredCategories,
+          minPrice: minPriceValue,
         });
       }
     }

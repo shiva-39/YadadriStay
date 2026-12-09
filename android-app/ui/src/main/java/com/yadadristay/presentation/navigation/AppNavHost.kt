@@ -30,16 +30,22 @@ import com.yadadristay.presentation.lodgedetail.LodgeDetailViewModel
 import com.yadadristay.presentation.mybookings.MyBookingsScreen
 import com.yadadristay.presentation.mybookings.MyBookingsViewModel
 import com.yadadristay.presentation.navigation.NavigationRoute
+import com.yadadristay.presentation.profile.ChangePasswordScreen
+import com.yadadristay.presentation.profile.EditProfileScreen
+import com.yadadristay.presentation.notifications.NotificationsScreen
+import com.yadadristay.presentation.profile.FavoritesScreen
+import com.yadadristay.presentation.profile.HelpSupportScreen
 import com.yadadristay.presentation.profile.ProfileScreen
 import com.yadadristay.presentation.profile.ProfileViewModel
 import com.yadadristay.presentation.profile.SettingsScreen
-import com.yadadristay.presentation.profile.SettingsViewModel
+import com.yadadristay.presentation.profile.TermsPrivacyScreen
 import com.yadadristay.presentation.reviews.ReviewsScreen
 import com.yadadristay.presentation.reviews.ReviewsViewModel
 import com.yadadristay.presentation.reviews.WriteReviewScreen
 import com.yadadristay.presentation.reviews.WriteReviewViewModel
 import com.yadadristay.presentation.search.SearchScreen
 import com.yadadristay.presentation.search.SearchViewModel
+import com.yadadristay.presentation.transport.TransportBookingScreen
 import com.yadadristay.presentation.transport.TransportScreen
 import com.yadadristay.presentation.transport.TransportViewModel
 import android.util.Log
@@ -179,8 +185,10 @@ fun NavGraphBuilder.appNavHostGraph(navController: NavController) {
         val roomCategoryId = args?.getString("roomCategoryId")
         val checkIn = args?.getString("checkIn")
         val checkOut = args?.getString("checkOut")
-        val guests = args?.getInt("guests") ?: 1
-        val rooms = args?.getInt("rooms") ?: 1
+        // Route segments are declared as strings, so getString + toIntOrNull is the reliable read
+        // (getInt returns 0 for string-typed arguments, which would silently book 0 rooms).
+        val guests = (args?.getString("guests") ?: args?.getInt("guests")?.toString())?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+        val rooms = (args?.getString("rooms") ?: args?.getInt("rooms")?.toString())?.toIntOrNull()?.coerceAtLeast(1) ?: 1
 
         if (lodgeId.isNullOrBlank() || roomCategoryId.isNullOrBlank() || checkIn.isNullOrBlank() || checkOut.isNullOrBlank()) {
             Log.w("YadadriStay", "Invalid route args for booking, popping back")
@@ -267,14 +275,20 @@ fun NavGraphBuilder.appNavHostGraph(navController: NavController) {
         ProfileScreen(
             viewModel = hiltViewModel<ProfileViewModel>(),
             onNavigate = { route ->
-                navigateToRoute(navController, route)
+                if (route is NavigationRoute.Auth) {
+                    // Logged out: drop the whole authenticated back stack.
+                    navController.navigate(route.route) {
+                        popUpTo(navController.graph.id) { inclusive = true }
+                    }
+                } else {
+                    navigateToRoute(navController, route)
+                }
             }
         )
     }
 
     composable(NavigationRoute.Settings.route) {
         SettingsScreen(
-            viewModel = hiltViewModel<SettingsViewModel>(),
             onNavigate = { route ->
                 navigateToRoute(navController, route)
             }
@@ -282,44 +296,19 @@ fun NavGraphBuilder.appNavHostGraph(navController: NavController) {
     }
 
     composable(NavigationRoute.EditProfile.route) {
-        ProfileScreen(
-            viewModel = hiltViewModel<ProfileViewModel>(),
-            onNavigate = { route ->
-                navigateToRoute(navController, route)
-            }
-        )
+        EditProfileScreen()
     }
 
     composable(NavigationRoute.ChangePassword.route) {
-        SettingsScreen(
-            viewModel = hiltViewModel<SettingsViewModel>(),
-            onNavigate = { route ->
-                navigateToRoute(navController, route)
-            }
-        )
+        ChangePasswordScreen()
     }
 
-    composable(NavigationRoute.LanguageSettings.route) {
-        SettingsScreen(
-            viewModel = hiltViewModel<SettingsViewModel>(),
-            onNavigate = { route ->
-                navigateToRoute(navController, route)
-            }
-        )
-    }
-
-    composable(NavigationRoute.NotificationSettings.route) {
-        SettingsScreen(
-            viewModel = hiltViewModel<SettingsViewModel>(),
-            onNavigate = { route ->
-                navigateToRoute(navController, route)
-            }
-        )
+    composable(NavigationRoute.Notifications.route) {
+        NotificationsScreen()
     }
 
     composable(NavigationRoute.Favorites.route) {
-        MyBookingsScreen(
-            viewModel = hiltViewModel<MyBookingsViewModel>(),
+        FavoritesScreen(
             onNavigate = { route ->
                 navigateToRoute(navController, route)
             }
@@ -331,6 +320,20 @@ fun NavGraphBuilder.appNavHostGraph(navController: NavController) {
             viewModel = hiltViewModel<TransportViewModel>(),
             onNavigate = { route ->
                 navigateToRoute(navController, route)
+            }
+        )
+    }
+
+    composable(NavigationRoute.TransportBook.route) {
+        TransportBookingScreen(
+            onNavigate = { route ->
+                if (route is NavigationRoute.Transport) {
+                    // The list sits directly below the form; drop the finished form
+                    // instead of stacking another copy of the list on top of it.
+                    navController.popBackStack()
+                } else {
+                    navigateToRoute(navController, route)
+                }
             }
         )
     }
@@ -389,26 +392,17 @@ fun NavGraphBuilder.appNavHostGraph(navController: NavController) {
     }
 
     composable(NavigationRoute.HelpSupport.route) {
-        SettingsScreen(
-            viewModel = hiltViewModel<SettingsViewModel>(),
-            onNavigate = { route ->
-                navigateToRoute(navController, route)
-            }
-        )
+        HelpSupportScreen()
     }
 
     composable(NavigationRoute.TermsPrivacy.route) {
-        SettingsScreen(
-            viewModel = hiltViewModel<SettingsViewModel>(),
-            onNavigate = { route ->
-                navigateToRoute(navController, route)
-            }
-        )
+        TermsPrivacyScreen()
     }
 }
 
 private fun navigateToRoute(navController: NavController, route: NavigationRoute) {
-    when (route) {
+    try {
+        when (route) {
         is NavigationRoute.Splash -> navController.navigate(route.route)
         is NavigationRoute.Onboarding -> navController.navigate(route.route)
         is NavigationRoute.Auth -> navController.navigate(route.route)
@@ -426,15 +420,19 @@ private fun navigateToRoute(navController: NavController, route: NavigationRoute
         is NavigationRoute.Settings -> navController.navigate(route.route)
         is NavigationRoute.EditProfile -> navController.navigate(route.route)
         is NavigationRoute.ChangePassword -> navController.navigate(route.route)
-        is NavigationRoute.LanguageSettings -> navController.navigate(route.route)
-        is NavigationRoute.NotificationSettings -> navController.navigate(route.route)
         is NavigationRoute.Favorites -> navController.navigate(route.route)
         is NavigationRoute.Notifications -> navController.navigate(route.route)
         is NavigationRoute.Transport -> navController.navigate(route.route)
         is NavigationRoute.TransportDetail -> navController.navigate(route.route)
+        is NavigationRoute.TransportBook -> navController.navigate(route.route)
         is NavigationRoute.Reviews -> navController.navigate(route.route)
         is NavigationRoute.WriteReview -> navController.navigate(route.route)
         is NavigationRoute.HelpSupport -> navController.navigate(route.route)
         is NavigationRoute.TermsPrivacy -> navController.navigate(route.route)
+        }
+    } catch (e: IllegalArgumentException) {
+        // A route built with a blank id (for example "reviews/") matches no destination;
+        // a bad link must not take the whole app down.
+        Log.e("YadadriStay", "No navigation destination for ${route.route}", e)
     }
 }

@@ -114,7 +114,6 @@ const settlementSchema = new mongoose.Schema(
 // Indexes
 settlementSchema.index({ lodgeOwner: 1, status: 1 });
 settlementSchema.index({ lodge: 1, status: 1 });
-settlementSchema.index({ settlementId: 1 });
 settlementSchema.index({ settlementDate: -1 });
 settlementSchema.index({ cycleStartDate: 1, cycleEndDate: 1 });
 

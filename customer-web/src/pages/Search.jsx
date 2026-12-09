@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { 
   Calendar, MapPin, Filter, X, ChevronDown, 
@@ -32,10 +32,10 @@ export default function Search() {
   const [lodges, setLodges] = useState([])
   const [loading, setLoading] = useState(false)
   const [filters, setFilters] = useState({
-    checkIn: searchParams.get('checkIn') || '',
-    checkOut: searchParams.get('checkOut') || '',
-    guests: parseInt(searchParams.get('adults') || '1'),
-    rooms: parseInt(searchParams.get('rooms') || '1'),
+    checkIn: '',
+    checkOut: '',
+    guests: 1,
+    rooms: 1,
     minPrice: '',
     maxPrice: '',
     amenities: [],
@@ -45,12 +45,31 @@ export default function Search() {
   const [filterPanelOpen, setFilterPanelOpen] = useState(false)
   const [totalResults, setTotalResults] = useState(0)
 
+  // Use refs to track previous searchParams object and values
+  const prevSearchParams = useRef(searchParams)
+  const prevCheckIn = useRef('')
+  const prevCheckOut = useRef('')
+
   useEffect(() => {
     const checkIn = searchParams.get('checkIn')
     const checkOut = searchParams.get('checkOut')
-    if (checkIn && checkOut) {
-      setFilters(prev => ({ ...prev, checkIn, checkOut }))
-      searchLodges()
+    
+    // Only run effect when searchParams object or values actually change
+    const paramsChanged = searchParams !== prevSearchParams.current
+    const valuesChanged = checkIn !== prevCheckIn.current || checkOut !== prevCheckOut.current
+    
+    if (paramsChanged || valuesChanged) {
+      prevSearchParams.current = searchParams
+      prevCheckIn.current = searchParams.get('checkIn')
+      prevCheckOut.current = searchParams.get('checkOut')
+      
+      const checkIn = searchParams.get('checkIn')
+      const checkOut = searchParams.get('checkOut')
+      
+      if (checkIn && checkOut) {
+        setFilters(prev => ({ ...prev, checkIn, checkOut }))
+        searchLodges()
+      }
     }
   }, [searchParams])
 

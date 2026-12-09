@@ -26,6 +26,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -72,15 +74,40 @@ import androidx.compose.material.icons.filled.Security
 import com.yadadristay.presentation.booking.PaymentMethod
 import com.yadadristay.presentation.booking.PaymentOptionsUiModel
 import com.yadadristay.presentation.booking.UpiAppUiModel
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
+import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun PaymentScreen(
     bookingId: String,
-    viewModel: PaymentViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
+    viewModel: PaymentViewModel = hiltViewModel(),
     onNavigate: (NavigationRoute) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    // Lets the customer attach a screenshot of their UPI payment as proof.
+    val pickScreenshot = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            val copied = copyPaymentScreenshot(context, uri)
+            if (copied != null) viewModel.onScreenshotSelected(copied)
+        }
+    }
+
+    LaunchedEffect(bookingId) {
+        viewModel.loadPaymentOptions(bookingId)
+    }
+
+    LaunchedEffect(uiState.paymentSubmitted) {
+        if (uiState.paymentSubmitted) {
+            onNavigate(NavigationRoute.BookingConfirmation(bookingId = bookingId))
+        }
+    }
 
     LoadingOverlay(isLoading = uiState.isLoading && uiState.paymentOptions == null) {
         LazyColumn(
@@ -92,13 +119,7 @@ fun PaymentScreen(
                 TopAppBar(
                     modifier = Modifier.fillMaxWidth(),
                     navigationIcon = {
-                        IconButton(onClick = { /* Navigate back */ }) {
-                            Icon(
-                                imageVector = Icons.Filled.ArrowBack,
-                                contentDescription = "Back",
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
+                        com.yadadristay.presentation.components.BackButton()
                     },
                     title = {
                         Text(
@@ -116,15 +137,22 @@ fun PaymentScreen(
 
             if (uiState.paymentOptions != null) {
                 item {
-                    PaymentContent(
-                        paymentOptions = uiState.paymentOptions!!,
-                        selectedMethod = uiState.selectedPaymentMethod,
-                        upiQRCode = uiState.upiQRCode,
-                        isProcessing = uiState.isProcessing,
-                        onMethodSelect = { viewModel.selectPaymentMethod(it) },
-                        onPayClick = { viewModel.initiatePayment() },
-                        onPaymentComplete = { onNavigate(NavigationRoute.BookingConfirmation(bookingId = bookingId)) }
-                    )
+                                                        PaymentContent(
+                                        paymentOptions = uiState.paymentOptions!!,
+                                        selectedMethod = uiState.selectedPaymentMethod,
+                                        upiQRCode = uiState.upiQRCode,
+                                        isProcessing = uiState.isProcessing,
+                                        upiId = uiState.upiId,
+                                        transactionRef = uiState.transactionRef,
+                                        screenshotFileName = uiState.screenshotPath?.let { File(it).name },
+                                        errorMessage = uiState.errorMessage,
+                                        onUpiIdChange = { viewModel.onUpiIdChange(it) },
+                                        onTransactionRefChange = { viewModel.onTransactionRefChange(it) },
+                                        onAttachScreenshot = { pickScreenshot.launch("image/*") },
+                                        onMethodSelect = { viewModel.selectPaymentMethod(it) },
+                                        onPayClick = { viewModel.initiatePayment() },
+                                        onPaymentComplete = { onNavigate(NavigationRoute.BookingConfirmation(bookingId = bookingId)) }
+                                    )
                 }
             } else if (!uiState.isLoading) {
                 item {
@@ -145,6 +173,13 @@ fun PaymentContent(
     selectedMethod: PaymentMethod,
     upiQRCode: String?,
     isProcessing: Boolean,
+    upiId: String,
+    transactionRef: String,
+    screenshotFileName: String?,
+    errorMessage: String?,
+    onUpiIdChange: (String) -> Unit,
+    onTransactionRefChange: (String) -> Unit,
+    onAttachScreenshot: () -> Unit,
     onMethodSelect: (PaymentMethod) -> Unit,
     onPayClick: () -> Unit,
     onPaymentComplete: () -> Unit,
@@ -232,6 +267,25 @@ fun PaymentContent(
             DividerItem()
         }
 
+        // Payment proof - required by the API before a payment is accepted
+        PaymentProofSection(
+            upiId = upiId,
+            transactionRef = transactionRef,
+            screenshotFileName = screenshotFileName,
+            onUpiIdChange = onUpiIdChange,
+            onTransactionRefChange = onTransactionRefChange,
+            onAttachScreenshot = onAttachScreenshot
+        )
+
+        if (errorMessage != null) {
+            Text(
+                text = errorMessage,
+                color = MaterialTheme.colorScheme.error,
+                fontSize = 14.sp,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
         // Security Notice
         SecurityNotice()
 
@@ -242,6 +296,80 @@ fun PaymentContent(
             onClick = onPayClick,
             isProcessing = isProcessing
         )
+    }
+}
+
+/**
+ * Copies the picked screenshot into the app cache so it can be uploaded even after
+ * the gallery grant is released.
+ */
+private fun copyPaymentScreenshot(context: android.content.Context, uri: android.net.Uri): String? {
+    return try {
+        val stream = context.contentResolver.openInputStream(uri) ?: return null
+        val extension = context.contentResolver.getType(uri)?.substringAfterLast('/') ?: "jpg"
+        val target = File(context.cacheDir, "payment_${System.currentTimeMillis()}.$extension")
+        stream.use { source -> target.outputStream().use { sink -> source.copyTo(sink) } }
+        target.absolutePath
+    } catch (e: Exception) {
+        null
+    }
+}
+
+@Composable
+fun PaymentProofSection(
+    upiId: String,
+    transactionRef: String,
+    screenshotFileName: String?,
+    onUpiIdChange: (String) -> Unit,
+    onTransactionRefChange: (String) -> Unit,
+    onAttachScreenshot: () -> Unit,
+    modifier: Modifier = Modifier.fillMaxWidth()
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            text = "Payment details",
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+            text = "Pay the advance amount to the lodge UPI ID, then enter the details below so the owner can verify your payment.",
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        YadadriTextField(
+            label = "Your UPI ID",
+            value = upiId,
+            onValueChange = onUpiIdChange,
+            placeholder = "name@bank"
+        )
+
+        YadadriTextField(
+            label = "UPI transaction / UTR reference",
+            value = transactionRef,
+            onValueChange = onTransactionRefChange,
+            placeholder = "12 digit reference"
+        )
+
+        OutlinedButton(
+            onClick = onAttachScreenshot,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(
+                imageVector = Icons.Filled.CheckCircle,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+            androidx.compose.foundation.layout.Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = screenshotFileName ?: "Attach payment screenshot",
+                maxLines = 1
+            )
+        }
     }
 }
 

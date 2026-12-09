@@ -1,4 +1,4 @@
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate, Outlet } from 'react-router-dom'
 import { useState, useEffect } from 'react'
 import { 
   MapPin, LogIn, User, LogOut, Heart, 
@@ -6,7 +6,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 
-export default function Layout({ children }) {
+export default function Layout() {
   const { user, logout, isAuthenticated } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
@@ -68,8 +68,19 @@ export default function Layout({ children }) {
       </header>
 
       <main className="flex-1">
-        {children}
+        <Outlet />
       </main>
+
+      {mobileMenuOpen && (
+        <MobileMenu
+          searchDates={searchDates}
+          setSearchDates={setSearchDates}
+          handleSearch={handleSearch}
+          isAuthenticated={isAuthenticated}
+          logout={logout}
+          setMobileMenuOpen={setMobileMenuOpen}
+        />
+      )}
 
       <footer className="bg-primary text-white py-12">
         <div className="container-custom">
@@ -215,19 +226,19 @@ function MobileMenu({ searchDates, setSearchDates, handleSearch, isAuthenticated
 function AuthenticatedMobileMenu({ logout, setMobileMenuOpen }) {
   return (
     <div>
-      <a href="/profile" className="block px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg flex items-center gap-2">
+      <Link to="/profile" className="block px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg flex items-center gap-2" onClick={() => setMobileMenuOpen(false)}>
         <span role="img" aria-label="user">👤</span>
         My Profile
-      </a>
-      <a href="/bookings" className="block px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg flex items-center gap-2">
+      </Link>
+      <Link to="/bookings" className="block px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg flex items-center gap-2" onClick={() => setMobileMenuOpen(false)}>
         <span role="img" aria-label="heart">❤️</span>
         My Bookings
-      </a>
-      <a href="/settings" className="block px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg flex items-center gap-2">
+      </Link>
+      <Link to="/settings" className="block px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg flex items-center gap-2" onClick={() => setMobileMenuOpen(false)}>
         <span role="img" aria-label="settings">⚙️</span>
         Settings
-      </a>
-      <button onClick={() => { logout(); }} className="w-full text-left px-4 py-2 text-red-600 hover:bg-gray-100 rounded-lg flex items-center gap-2">
+      </Link>
+      <button onClick={() => { logout(); setMobileMenuOpen(false); }} className="w-full text-left px-4 py-2 text-red-600 hover:bg-gray-100 rounded-lg flex items-center gap-2">
         <span role="img" aria-label="logout">🚪</span>
         Logout
       </button>
@@ -238,13 +249,13 @@ function AuthenticatedMobileMenu({ logout, setMobileMenuOpen }) {
 function UnauthenticatedMobileMenu({ setMobileMenuOpen }) {
   return (
     <div>
-      <a href="/login" className="block px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg flex items-center gap-2">
+      <Link to="/login" className="block px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg flex items-center gap-2" onClick={() => setMobileMenuOpen(false)}>
         <span role="img" aria-label="login">🔑</span>
         Login
-      </a>
-      <a href="/register" className="btn-primary w-full text-center">
+      </Link>
+      <Link to="/register" className="btn-primary w-full text-center" onClick={() => setMobileMenuOpen(false)}>
         Sign Up
-      </a>
+      </Link>
     </div>
-)
+  )
 }

@@ -19,19 +19,16 @@ const bookingSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
       required: [true, 'Customer is required'],
-      index: true,
     },
     lodge: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Lodge',
       required: [true, 'Lodge is required'],
-      index: true,
     },
     roomCategory: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'RoomCategory',
       required: [true, 'Room category is required'],
-      index: true,
     },
     // Guest Details
     guests: {
@@ -59,12 +56,10 @@ const bookingSchema = new mongoose.Schema(
     checkInDate: {
       type: Date,
       required: [true, 'Check-in date is required'],
-      index: true,
     },
     checkOutDate: {
       type: Date,
       required: [true, 'Check-out date is required'],
-      index: true,
     },
     nights: {
       type: Number,
@@ -139,13 +134,11 @@ const bookingSchema = new mongoose.Schema(
         'expired',
       ],
       default: 'pending_payment',
-      index: true,
     },
     // Payment Reference
     payment: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Payment',
-      index: true,
     },
     // Cancellation
     cancellation: {
@@ -226,9 +219,7 @@ const bookingSchema = new mongoose.Schema(
 bookingSchema.index({ customer: 1, status: 1 });
 bookingSchema.index({ lodge: 1, status: 1 });
 bookingSchema.index({ lodge: 1, checkInDate: 1, checkOutDate: 1 });
-bookingSchema.index({ bookingId: 1 });
 bookingSchema.index({ status: 1, createdAt: -1 });
-bookingSchema.index({ 'payment': 1 });
 
 // Virtual for booking duration
 bookingSchema.virtual('duration').get(function () {

@@ -35,6 +35,13 @@ router.get('/', authenticate, requireCustomer, catchAsync(reviewController.getMy
 router.get('/lodge/:lodgeId', catchAsync(reviewController.getLodgeReviews));
 
 /**
+ * @route GET /api/reviews/lodge/:lodgeId/stats
+ * @desc Get review statistics for a lodge (public)
+ * @access Public
+ */
+router.get('/lodge/:lodgeId/stats', catchAsync(reviewController.getLodgeReviewStats));
+
+/**
  * @route GET /api/reviews/:id
  * @desc Get review by ID
  * @access Private (Customer, Lodge Owner, Admin)

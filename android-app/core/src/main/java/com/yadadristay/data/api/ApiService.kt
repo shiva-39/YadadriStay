@@ -1,15 +1,23 @@
 package com.yadadristay.data.api
 
 import com.yadadristay.data.model.*
-import retrofit2.Response
-import retrofit2.http.*
-import com.squareup.moshi.Json
 import okhttp3.MultipartBody
 import okhttp3.RequestBody
+import retrofit2.Response
+import retrofit2.http.*
 
+/**
+ * Retrofit contract for the YadadriStay API.
+ *
+ * Every path, query parameter and response envelope here mirrors the
+ * backend route definitions exactly. The backend wraps payloads in
+ * `{ success, message, data }` and several endpoints return an extra
+ * named envelope inside `data` (e.g. `{ lodge }`, `{ booking }`,
+ * `{ lodge, categories }`), so those names are modelled explicitly.
+ */
 interface ApiService {
 
-    // Auth
+    // ------------------------------------------------------------------ Auth
     @POST("auth/login")
     suspend fun login(@Body request: LoginRequest): Response<ApiResponse<AuthResponse>>
 
@@ -19,21 +27,21 @@ interface ApiService {
     @POST("auth/refresh")
     suspend fun refreshToken(@Body request: RefreshTokenRequest): Response<ApiResponse<RefreshTokenResponse>>
 
-    // Non-suspend version for synchronous token refresh in interceptor
+    /** Synchronous variant used by the OkHttp refresh interceptor. */
     @POST("auth/refresh")
     fun refreshTokenSync(@Body request: RefreshTokenRequest): retrofit2.Call<ApiResponse<RefreshTokenResponse>>
 
     @POST("auth/logout")
-    suspend fun logout(): Response<ApiResponse<Unit>>
+    suspend fun logout(): Response<ApiResponse<SimpleResponse>>
 
     @GET("auth/me")
-    suspend fun getCurrentUser(@Header("Authorization") authHeader: String): Response<ApiResponse<User>>
+    suspend fun getCurrentUser(): Response<ApiResponse<UserEnvelope>>
 
-    // Lodges
+    // ---------------------------------------------------------------- Lodges
     @GET("lodges")
     suspend fun searchLodges(
-        @Query("checkInDate") checkInDate: String,
-        @Query("checkOutDate") checkOutDate: String,
+        @Query("checkInDate") checkInDate: String? = null,
+        @Query("checkOutDate") checkOutDate: String? = null,
         @Query("adults") adults: Int = 1,
         @Query("children") children: Int = 0,
         @Query("rooms") rooms: Int = 1,
@@ -54,24 +62,26 @@ interface ApiService {
         @Path("id") id: String,
         @Query("checkInDate") checkInDate: String? = null,
         @Query("checkOutDate") checkOutDate: String? = null
-    ): Response<ApiResponse<Lodge>>
+    ): Response<ApiResponse<LodgeEnvelope>>
 
     @GET("lodges/featured")
     suspend fun getFeaturedLodges(
         @Query("limit") limit: Int = 10
-    ): Response<ApiResponse<List<Lodge>>>
+    ): Response<ApiResponse<LodgeSearchResponse>>
 
     @GET("lodges/nearby")
     suspend fun getNearbyLodges(
-        @Query("lat") lat: Double,
-        @Query("lng") lng: Double,
-        @Query("radius") radius: Int = 10,
+        @Query("latitude") latitude: Double,
+        @Query("longitude") longitude: Double,
+        @Query("radiusKm") radiusKm: Int = 10,
         @Query("limit") limit: Int = 10
-    ): Response<ApiResponse<List<Lodge>>>
+    ): Response<ApiResponse<LodgeSearchResponse>>
 
-    // Room Categories
+    // ------------------------------------------------------- Room categories
     @GET("lodges/{lodgeId}/rooms")
-    suspend fun getRoomCategories(@Path("lodgeId") lodgeId: String): Response<ApiResponse<List<RoomCategory>>>
+    suspend fun getRoomCategories(
+        @Path("lodgeId") lodgeId: String
+    ): Response<ApiResponse<RoomCategoriesEnvelope>>
 
     @GET("lodges/{lodgeId}/rooms/{roomId}")
     suspend fun getRoomCategoryDetail(
@@ -79,7 +89,7 @@ interface ApiService {
         @Path("roomId") roomId: String
     ): Response<ApiResponse<RoomCategory>>
 
-    // Inventory
+    // -------------------------------------------------------------- Inventory
     @GET("inventory/availability")
     suspend fun checkAvailability(
         @Query("lodgeId") lodgeId: String,
@@ -97,12 +107,12 @@ interface ApiService {
         @Query("endDate") endDate: String
     ): Response<ApiResponse<List<RoomInventory>>>
 
-    // Bookings
+    // --------------------------------------------------------------- Bookings
     @POST("bookings")
     suspend fun createBooking(
         @Header("Authorization") authHeader: String,
         @Body request: CreateBookingRequest
-    ): Response<ApiResponse<Booking>>
+    ): Response<ApiResponse<CreateBookingResponse>>
 
     @GET("bookings")
     suspend fun getMyBookings(
@@ -110,131 +120,159 @@ interface ApiService {
         @Query("status") status: String? = null,
         @Query("page") page: Int = 1,
         @Query("limit") limit: Int = 20
-    ): Response<ApiResponse<PaginatedResponse<Booking>>>
+    ): Response<ApiResponse<MyBookingsEnvelope>>
 
     @GET("bookings/{id}")
     suspend fun getBookingDetail(
         @Header("Authorization") authHeader: String,
         @Path("id") id: String
-    ): Response<ApiResponse<Booking>>
+    ): Response<ApiResponse<BookingEnvelope>>
 
     @PATCH("bookings/{id}/cancel")
     suspend fun cancelBooking(
         @Header("Authorization") authHeader: String,
         @Path("id") id: String,
         @Body request: CancelBookingRequest
-    ): Response<ApiResponse<Booking>>
+    ): Response<ApiResponse<BookingEnvelope>>
 
     @POST("bookings/{id}/rebook")
     suspend fun rebookBooking(
         @Header("Authorization") authHeader: String,
         @Path("id") id: String
-    ): Response<ApiResponse<Booking>>
+    ): Response<ApiResponse<BookingEnvelope>>
 
-    // Payments
+    // --------------------------------------------------------------- Payments
+    /**
+     * The API accepts the payment proof as multipart data: the screenshot file plus
+     * `bookingId`, an optional `transactionId` and an `upi` JSON object whose `vpa`
+     * identifies the account that paid.
+     */
+    @Multipart
     @POST("payments")
-    suspend fun createPayment(
+    suspend fun submitPayment(
         @Header("Authorization") authHeader: String,
-        @Body request: PaymentRequest
-    ): Response<ApiResponse<PaymentResponse>>
+        @Part("bookingId") bookingId: RequestBody,
+        @Part("transactionId") transactionId: RequestBody?,
+        @Part("upi") upi: RequestBody,
+        @Part screenshot: MultipartBody.Part
+    ): Response<ApiResponse<PaymentEnvelope>>
+
+    @GET("payments/{paymentId}")
+    suspend fun getPaymentDetail(
+        @Header("Authorization") authHeader: String,
+        @Path("paymentId") paymentId: String
+    ): Response<ApiResponse<PaymentEnvelope>>
+
+    @GET("payments/booking/{bookingId}/options")
+    suspend fun getPaymentOptions(
+        @Header("Authorization") authHeader: String,
+        @Path("bookingId") bookingId: String
+    ): Response<ApiResponse<PaymentOptions>>
 
     @POST("payments/{paymentId}/verify")
     suspend fun verifyPayment(
         @Header("Authorization") authHeader: String,
         @Path("paymentId") paymentId: String,
         @Body request: VerifyPaymentRequest
-    ): Response<ApiResponse<PaymentInfo>>
+    ): Response<ApiResponse<PaymentEnvelope>>
 
-    @GET("payments/{paymentId}")
-    suspend fun getPaymentDetail(
-        @Header("Authorization") authHeader: String,
-        @Path("paymentId") paymentId: String
-    ): Response<ApiResponse<PaymentInfo>>
-
-    // Upload
+    // ----------------------------------------------------------------- Upload
     @Multipart
     @POST("upload/image")
     suspend fun uploadImage(
         @Header("Authorization") authHeader: String,
-        @Part("image") image: okhttp3.MultipartBody.Part,
-        @Part("type") type: okhttp3.RequestBody
+        @Part("image") image: MultipartBody.Part
     ): Response<ApiResponse<UploadResponse>>
 
-    // Reviews
+    // ---------------------------------------------------------------- Reviews
     @GET("lodges/{lodgeId}/reviews")
     suspend fun getLodgeReviews(
         @Path("lodgeId") lodgeId: String,
         @Query("page") page: Int = 1,
         @Query("limit") limit: Int = 10
-    ): Response<ApiResponse<PaginatedResponse<Review>>>
+    ): Response<ApiResponse<ReviewsEnvelope>>
+
+    @GET("reviews/lodge/{lodgeId}/stats")
+    suspend fun getLodgeReviewStats(
+        @Path("lodgeId") lodgeId: String
+    ): Response<ApiResponse<ReviewStatsEnvelope>>
 
     @POST("reviews")
     suspend fun createReview(
         @Header("Authorization") authHeader: String,
         @Body request: CreateReviewRequest
-    ): Response<ApiResponse<Review>>
+    ): Response<ApiResponse<ReviewEnvelope>>
 
-    // Profile
+    // ---------------------------------------------------------------- Profile
+    @GET("users/profile")
+    suspend fun getProfile(
+        @Header("Authorization") authHeader: String
+    ): Response<ApiResponse<UserEnvelope>>
+
     @PATCH("users/profile")
     suspend fun updateProfile(
         @Header("Authorization") authHeader: String,
         @Body request: UpdateProfileRequest
-    ): Response<ApiResponse<User>>
+    ): Response<ApiResponse<UserEnvelope>>
+
+    @PUT("auth/change-password")
+    suspend fun changePassword(
+        @Header("Authorization") authHeader: String,
+        @Body request: ChangePasswordRequest
+    ): Response<ApiResponse<SimpleResponse>>
 
     @GET("users/favorites")
     suspend fun getFavorites(
         @Header("Authorization") authHeader: String
-    ): Response<ApiResponse<List<Lodge>>>
+    ): Response<ApiResponse<FavoritesEnvelope>>
 
     @POST("users/favorites/{lodgeId}")
     suspend fun toggleFavorite(
         @Header("Authorization") authHeader: String,
         @Path("lodgeId") lodgeId: String
-    ): Response<ApiResponse<Unit>>
+    ): Response<ApiResponse<ToggleFavoriteResponse>>
 
-    // Settings
+    // --------------------------------------------------------------- Settings
     @GET("settings/public")
     suspend fun getPublicSettings(): Response<ApiResponse<AppSettings>>
 
-    // Transport
-    @POST("transport/request")
+    // -------------------------------------------------------------- Transport
+    @POST("transport")
     suspend fun createTransportRequest(
         @Header("Authorization") authHeader: String,
         @Body request: CreateTransportRequest
-    ): Response<TransportRequestResponse>
+    ): Response<ApiResponse<TransportCreatedEnvelope>>
 
-    // Notifications
+    @GET("transport")
+    suspend fun getTransportRequests(
+        @Header("Authorization") authHeader: String,
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 20
+    ): Response<ApiResponse<TransportEnvelope>>
+
+    @PUT("transport/{requestId}/cancel")
+    suspend fun cancelTransportRequest(
+        @Header("Authorization") authHeader: String,
+        @Path("requestId") requestId: String
+    ): Response<ApiResponse<SimpleResponse>>
+
+    // ---------------------------------------------------------- Notifications
     @GET("notifications")
     suspend fun getNotifications(
         @Header("Authorization") authHeader: String,
         @Query("unreadOnly") unreadOnly: Boolean = false,
         @Query("page") page: Int = 1,
         @Query("limit") limit: Int = 20
-    ): Response<ApiResponse<PaginatedResponse<Notification>>>
+    ): Response<ApiResponse<NotificationsEnvelope>>
 
-    @PATCH("notifications/{id}/read")
+    @PUT("notifications/{id}/read")
     suspend fun markNotificationRead(
         @Header("Authorization") authHeader: String,
         @Path("id") id: String
-    ): Response<ApiResponse<Unit>>
+    ): Response<ApiResponse<SimpleResponse>>
 
-    @PATCH("notifications/read-all")
+    @PUT("notifications/read-all")
     suspend fun markAllNotificationsRead(
         @Header("Authorization") authHeader: String
-    ): Response<ApiResponse<Unit>>
-
+    ): Response<ApiResponse<SimpleResponse>>
 }
-
-// Additional request/response models
-data class AvailabilityResponse(
-    @Json(name = "available") val available: Boolean,
-    @Json(name = "availableRooms") val availableRooms: Int,
-    @Json(name = "totalRooms") val totalRooms: Int,
-    @Json(name = "pricePerNight") val pricePerNight: Double,
-    @Json(name = "totalPrice") val totalPrice: Double
-)
-
-data class UploadResponse(
-    @Json(name = "url") val url: String,
-    @Json(name = "fileName") val fileName: String
-)

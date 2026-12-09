@@ -29,7 +29,7 @@ const uploadImage = async (req, res) => {
       message: 'Image uploaded successfully',
       data: {
         url: result.secure_url,
-        publicId: result.public_id,
+        fileName: result.public_id,
         width: result.width,
         height: result.height,
         format: result.format,

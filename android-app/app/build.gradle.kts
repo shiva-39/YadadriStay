@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -22,13 +24,44 @@ android {
         vectorDrawables.useSupportLibrary = true
     }
 
+    // Firebase App Distribution configuration
+    firebaseAppDistribution {
+        appId = "1:318963730005:android:01adbfe38b0075d90036dc"
+        releaseNotes = "Debug build for testing"
+    }
+
+    // Release signing: the keystore and its passwords stay out of version control
+    // (see keystore.properties in .gitignore). Without it a release build is unsigned.
+    val keystorePropsFile = rootProject.file("keystore.properties")
+    val keystoreProps = Properties().apply {
+        if (keystorePropsFile.exists()) keystorePropsFile.inputStream().use { load(it) }
+    }
+
+    signingConfigs {
+        create("release") {
+            if (keystorePropsFile.exists()) {
+                storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (keystorePropsFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+            // The production API must be served over TLS.
+            manifestPlaceholders["cleartextTraffic"] = "false"
         }
         debug {
             isDebuggable = true
+            // Local development backend runs on plain HTTP.
+            manifestPlaceholders["cleartextTraffic"] = "true"
         }
     }
 
@@ -49,6 +82,15 @@ android {
     buildFeatures {
         compose = true
         viewBinding = true
+    }
+
+    // Resolve dependency conflicts for espresso-core
+    configurations.all {
+        resolutionStrategy {
+            force("androidx.test.espresso:espresso-core:3.5.1")
+            force("androidx.test:runner:1.5.2")
+            force("androidx.test:rules:1.5.0")
+        }
     }
 }
 
@@ -137,6 +179,10 @@ dependencies {
     testImplementation("org.mockito.kotlin:mockito-kotlin:5.1.0")
     testImplementation("androidx.arch.core:core-testing:2.2.0")
     testImplementation("com.nhaarman.mockitokotlin2:mockito-kotlin:2.2.0")
+    androidTestImplementation("junit:junit:4.13.2")
+    androidTestImplementation("org.mockito:mockito-core:5.11.0")
+    androidTestImplementation("org.mockito.kotlin:mockito-kotlin:5.1.0")
+    androidTestImplementation("androidx.arch.core:core-testing:2.2.0")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")

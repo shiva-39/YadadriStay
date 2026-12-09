@@ -213,10 +213,14 @@ const extendInventory = async (req, res) => {
  * Check availability for booking
  */
 const checkAvailability = async (req, res) => {
-  const { lodgeId, roomCategoryId, checkInDate, checkOutDate, rooms = 1 } = req.query;
+  // Support both parameter naming conventions (Android app uses checkIn/checkOut, backend uses checkInDate/checkOutDate)
+  const { lodgeId, roomCategoryId, checkInDate, checkOutDate, checkIn, checkOut, rooms = 1 } = req.query;
+  
+  const actualCheckIn = checkInDate || checkIn;
+  const actualCheckOut = checkOutDate || checkOut;
 
-  if (!lodgeId || !roomCategoryId || !checkInDate || !checkOutDate) {
-    throw new BadRequestError('lodgeId, roomCategoryId, checkInDate, and checkOutDate are required');
+  if (!lodgeId || !roomCategoryId || !actualCheckIn || !actualCheckOut) {
+    throw new BadRequestError('lodgeId, roomCategoryId, checkIn/checkInDate, and checkOut/checkOutDate are required');
   }
 
   const category = await RoomCategory.findById(roomCategoryId);
@@ -231,28 +235,62 @@ const checkAvailability = async (req, res) => {
   const availability = await RoomInventory.getAvailabilityForRange(
     lodgeId,
     roomCategoryId,
-    checkInDate,
-    checkOutDate
+    actualCheckIn,
+    actualCheckOut
   );
 
   const minAvailable = Math.min(...availability.map(a => a.availableRooms));
   const canBook = minAvailable >= parseInt(rooms);
-  const priceInfo = category.calculatePrice(checkInDate, checkOutDate);
+  const priceInfo = category.calculatePrice(actualCheckIn, actualCheckOut);
 
   res.json({
     success: true,
     data: {
-      category: {
-        id: category._id,
-        name: category.name,
-        totalRooms: category.totalRooms,
-      },
-      availability,
-      minAvailable,
-      canBook,
-      priceInfo,
-      requestedRooms: parseInt(rooms),
+      available: canBook,
+      availableRooms: minAvailable,
+      totalRooms: category.totalRooms,
+      pricePerNight: priceInfo.total / priceInfo.nights,
+      totalPrice: priceInfo.total,
     },
+  });
+};
+
+/**
+ * Get calendar inventory for room category
+ */
+const getCalendarInventory = async (req, res) => {
+  const { lodgeId, roomCategoryId, startDate, endDate } = req.query;
+
+  if (!lodgeId || !roomCategoryId || !startDate || !endDate) {
+    throw new BadRequestError('lodgeId, roomCategoryId, startDate, and endDate are required');
+  }
+
+  const category = await RoomCategory.findById(roomCategoryId);
+  if (!category) {
+    throw new NotFoundError('Room category not found');
+  }
+
+  if (category.lodge.toString() !== lodgeId) {
+    throw new BadRequestError('Room category does not belong to this lodge');
+  }
+
+  const availability = await RoomInventory.getAvailabilityForRange(
+    lodgeId,
+    roomCategoryId,
+    startDate,
+    endDate
+  );
+
+  const priceInfo = category.calculatePrice(startDate, endDate);
+
+  res.json({
+    success: true,
+    data: availability.map(a => ({
+      date: a.date,
+      availableRooms: a.availableRooms,
+      totalRooms: a.totalRooms,
+      price: priceInfo.breakdown.find(b => b.date === a.date)?.price || priceInfo.nightly,
+    })),
   });
 };
 
@@ -262,4 +300,5 @@ module.exports = {
   bulkUpdateInventory,
   extendInventory,
   checkAvailability,
+  getCalendarInventory,
 };

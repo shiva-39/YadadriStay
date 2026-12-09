@@ -85,7 +85,8 @@ class WriteReviewViewModel @Inject constructor(
 
             when (result) {
                 is Result.Success -> {
-                    // Navigate back handled by caller
+                    // The screen watches this flag and returns to the reviews list.
+                    _uiState.value = _uiState.value.copy(submitted = true)
                 }
                 is Result.Error -> {
                     _uiState.value = _uiState.value.copy(errorMessage = result.exception.message)
@@ -112,6 +113,7 @@ data class WriteReviewUiState(
     val images: List<String> = emptyList(),
     val isLoading: Boolean = false,
     val isSubmitting: Boolean = false,
+    val submitted: Boolean = false,
     val errorMessage: String? = null
 )
 

@@ -26,6 +26,61 @@ router.post('/', authenticate, requireCustomer, rules.createBooking, handleValid
  */
 router.get('/', authenticate, requireCustomer, catchAsync(bookingController.getMyBookings));
 
+// Lodge Owner routes - must come before /:id to avoid conflicts
+router.use('/owner', authenticate, requireLodgeOwner);
+
+/**
+ * @route GET /api/bookings/owner
+ * @desc Get bookings for owner's lodges
+ * @access Private (Lodge Owner)
+ */
+router.get('/owner', catchAsync(bookingController.getOwnerBookings));
+
+/**
+ * @route GET /api/bookings/owner/:id
+ * @desc Get booking details for owner
+ * @access Private (Lodge Owner)
+ */
+router.get('/owner/:id', catchAsync(bookingController.getOwnerBookingById));
+
+/**
+ * @route POST /api/bookings/owner/:id/checkin
+ * @desc Check-in guest (owner)
+ * @access Private (Lodge Owner)
+ */
+router.post('/owner/:id/checkin', catchAsync(bookingController.ownerCheckIn));
+
+/**
+ * @route POST /api/bookings/owner/:id/checkout
+ * @desc Check-out guest (owner)
+ * @access Private (Lodge Owner)
+ */
+router.post('/owner/:id/checkout', catchAsync(bookingController.ownerCheckOut));
+
+// Admin routes - must come before /:id to avoid conflicts
+router.use('/admin', authenticate, requireSuperAdmin);
+
+/**
+ * @route GET /api/bookings/admin
+ * @desc Get all bookings (admin)
+ * @access Private (Super Admin)
+ */
+router.get('/admin', catchAsync(bookingController.getAllBookings));
+
+/**
+ * @route GET /api/bookings/admin/:id
+ * @desc Get booking by ID (admin)
+ * @access Private (Super Admin)
+ */
+router.get('/admin/:id', catchAsync(bookingController.getBookingByIdAdmin));
+
+/**
+ * @route PUT /api/bookings/admin/:id/status
+ * @desc Update booking status (admin)
+ * @access Private (Super Admin)
+ */
+router.put('/admin/:id/status', catchAsync(bookingController.updateBookingStatus));
+
 /**
  * @route GET /api/bookings/:id
  * @desc Get booking details
@@ -39,6 +94,20 @@ router.get('/:id', authenticate, requireBookingAccess, catchAsync(bookingControl
  * @access Private (Customer, Lodge Owner, Admin)
  */
 router.put('/:id/cancel', authenticate, requireBookingAccess, catchAsync(bookingController.cancelBooking));
+
+/**
+ * @route PATCH /api/bookings/:id/cancel
+ * @desc Cancel booking (Android app compatibility)
+ * @access Private (Customer, Lodge Owner, Admin)
+ */
+router.patch('/:id/cancel', authenticate, requireBookingAccess, catchAsync(bookingController.cancelBooking));
+
+/**
+ * @route POST /api/bookings/:id/rebook
+ * @desc Rebook cancelled booking
+ * @access Private (Customer)
+ */
+router.post('/:id/rebook', authenticate, requireCustomer, catchAsync(bookingController.rebookBooking));
 
 /**
  * @route POST /api/bookings/:id/checkin
@@ -60,9 +129,6 @@ router.post('/:id/checkout', authenticate, requireBookingAccess, catchAsync(book
  * @access Private (Customer, Lodge Owner, Admin)
  */
 router.get('/:id/receipt', authenticate, requireBookingAccess, catchAsync(bookingController.downloadReceipt));
-
-// Lodge Owner routes
-router.use('/owner', authenticate, requireLodgeOwner);
 
 /**
  * @route GET /api/bookings/owner

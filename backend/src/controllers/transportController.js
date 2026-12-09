@@ -22,11 +22,15 @@ const createTransportRequest = async (req, res) => {
     destination,
     destinationCoordinates,
     preferredDateTime,
+    travelTime,
     contactPhone,
     alternatePhone,
     bookingId,
     customerNotes,
   } = req.body;
+
+  // Support both travelTime (Android app) and preferredDateTime (backend)
+  const actualPreferredDateTime = preferredDateTime || travelTime;
 
   // Verify booking if provided
   if (bookingId) {
@@ -45,7 +49,7 @@ const createTransportRequest = async (req, res) => {
     pickupCoordinates,
     destination,
     destinationCoordinates,
-    preferredDateTime: new Date(preferredDateTime),
+    preferredDateTime: new Date(actualPreferredDateTime),
     contactPhone,
     alternatePhone,
     customerNotes,

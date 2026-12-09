@@ -12,6 +12,21 @@ android {
     defaultConfig {
         minSdk = 26
         targetSdk = 34
+        buildConfigField("String", "API_ENV", "\"emulator\"")
+        buildConfigField("String", "API_BASE_URL_OVERRIDE", "\"\"")
+    }
+
+    buildTypes {
+        debug {
+            buildConfigField("String", "API_ENV", "\"emulator\"")
+        }
+        release {
+            // Release builds talk to the deployed API, never to a developer machine.
+            buildConfigField("String", "API_ENV", "\"production\"")
+            // Override for a one-off build: ./gradlew assembleRelease -PapiBaseUrl=https://host/api/
+            val apiBaseUrl = (project.findProperty("apiBaseUrl") as String?)?.trim().orEmpty()
+            buildConfigField("String", "API_BASE_URL_OVERRIDE", "\"$apiBaseUrl\"")
+        }
     }
 
     compileOptions {
@@ -26,6 +41,7 @@ android {
 
     buildFeatures {
         compose = false
+        buildConfig = true
     }
 }
 

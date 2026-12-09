@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -66,10 +67,28 @@ import androidx.compose.foundation.layout.PaddingValues
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun MyBookingsScreen(
-    viewModel: MyBookingsViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
+    viewModel: MyBookingsViewModel = hiltViewModel(),
     onNavigate: (NavigationRoute) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var pendingCancelId by remember { mutableStateOf<String?>(null) }
+
+    pendingCancelId?.let { id ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pendingCancelId = null },
+            title = { Text("Cancel this booking?") },
+            text = { Text("This will cancel your reservation. Refunds, if applicable, follow the lodge's cancellation policy.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    pendingCancelId = null
+                    viewModel.cancelBooking(id)
+                }) { Text("Yes, cancel") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { pendingCancelId = null }) { Text("Keep booking") }
+            }
+        )
+    }
 
     LoadingOverlay(isLoading = uiState.isLoading && uiState.bookings.isEmpty()) {
         LazyColumn(
@@ -116,31 +135,35 @@ fun MyBookingsScreen(
                 item {
                     EmptyState(
                         icon = Icons.Filled.BookmarkBorder,
-                        title = str(LocalContext.current, Str.no_rooms_available),
-                        message = str(LocalContext.current, Str.try_different_dates),
-                        actionText = str(LocalContext.current, Str.search_lodges),
+                        title = "No bookings yet",
+                        message = "Your reservations will appear here once you book a stay.",
+                        actionText = "Find a stay",
                         onActionClick = { onNavigate(NavigationRoute.Home) },
                         modifier = Modifier.padding(top = 100.dp)
                     )
                 }
             } else {
                 item {
-                    LazyColumn(
+                    // A LazyColumn cannot be nested in another LazyColumn (unbounded height),
+                    // so the cards are laid out in a plain Column and the outer list scrolls.
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        contentPadding = PaddingValues(bottom = 100.dp)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(viewModel.filteredBookings) { booking ->
+                        viewModel.filteredBookings.forEach { booking ->
                             BookingCard(
                                 booking = booking,
                                 onClick = { onNavigate(NavigationRoute.BookingDetail(bookingId = booking.id)) },
-                                onCancelClick = { viewModel.cancelBooking(booking.id) },
-                                onReorderClick = { /* Rebook */ },
+                                onCancelClick = { pendingCancelId = booking.id },
+                                onReorderClick = { onNavigate(NavigationRoute.Home) },
                                 onReviewClick = { onNavigate(NavigationRoute.WriteReview(bookingId = booking.id)) }
                             )
                         }
+                        androidx.compose.foundation.layout.Spacer(
+                            modifier = Modifier.height(80.dp)
+                        )
                     }
                 }
             }
@@ -210,6 +233,7 @@ fun BookingCard(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
@@ -254,12 +278,12 @@ fun BookingCard(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     DateInfo(
-                        label = str(LocalContext.current, 0x7F0F0058),
+                        label = str(LocalContext.current, Str.check_in),
                         date = booking.checkInDate,
                         icon = Icons.Filled.CalendarMonth
                     )
                     DateInfo(
-                        label = str(LocalContext.current, 0x7F0F0059),
+                        label = str(LocalContext.current, Str.check_out),
                         date = booking.checkOutDate,
                         icon = Icons.Filled.CalendarMonth
                     )
@@ -272,18 +296,18 @@ fun BookingCard(
                 ) {
                     InfoItem(
                         icon = Icons.Filled.KingBed,
-                        value = "${booking.rooms} ${str(LocalContext.current, Str.rooms)}",
-                        modifier = Modifier.fillMaxWidth(0.33f)
+                        value = "${booking.rooms} ${if (booking.rooms == 1) "Room" else "Rooms"}",
+                        modifier = Modifier.weight(1f)
                     )
                     InfoItem(
                         icon = Icons.Filled.Person,
-                        value = "${booking.guests} ${str(LocalContext.current, Str.guests)}",
-                        modifier = Modifier.fillMaxWidth(0.33f)
+                        value = "${booking.guests} ${if (booking.guests == 1) "Guest" else "Guests"}",
+                        modifier = Modifier.weight(1f)
                     )
                     InfoItem(
                         icon = Icons.Filled.AttachMoney,
                         value = "₹${booking.totalAmount}",
-                        modifier = Modifier.fillMaxWidth(0.34f)
+                        modifier = Modifier.weight(1f)
                     )
                 }
 
@@ -291,7 +315,7 @@ fun BookingCard(
 
                 // Actions based on status
                 when (booking.status) {
-                    BookingStatus.PENDING, BookingStatus.CONFIRMED -> {
+                    BookingStatus.PENDING, BookingStatus.PENDING_PAYMENT, BookingStatus.PENDING_VERIFICATION, BookingStatus.CONFIRMED -> {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -300,10 +324,10 @@ fun BookingCard(
                                 text = str(LocalContext.current, Str.view_booking_details),
                                 onClick = onClick,
                                 icon = Icons.Filled.Visibility,
-                                modifier = Modifier.fillMaxWidth(0.5f)
+                                modifier = Modifier.weight(1f)
                             )
                             YadadriOutlinedButton(
-                                text = str(LocalContext.current, Str.delete_account),
+                                text = "Cancel booking",
                                 onClick = { onCancelClick(booking.id) },
                                 icon = Icons.Filled.Cancel,
                                 modifier = Modifier.fillMaxWidth(0.5f),
@@ -314,7 +338,7 @@ fun BookingCard(
                             )
                         }
                     }
-                    BookingStatus.COMPLETED -> {
+                    BookingStatus.CHECKED_IN -> {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -323,19 +347,41 @@ fun BookingCard(
                                 text = str(LocalContext.current, Str.view_booking_details),
                                 onClick = onClick,
                                 icon = Icons.Filled.Visibility,
-                                modifier = Modifier.fillMaxWidth(0.33f)
+                                modifier = Modifier.weight(1f)
                             )
                             YadadriOutlinedButton(
-                                text = str(LocalContext.current, 0x7F0F003C),
-                                onClick = onReorderClick,
+                                text = "Check-out",
+                                onClick = { /* Handled by the lodge */ },
                                 icon = Icons.Filled.Replay,
-                                modifier = Modifier.fillMaxWidth(0.33f)
+                                modifier = Modifier.fillMaxWidth(0.5f),
+                                colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            )
+                        }
+                    }
+                    BookingStatus.COMPLETED -> {
+                        // Three buttons side by side squeezed the labels into a single
+                        // character per line, so they stack full width instead.
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            YadadriButton(
+                                text = str(LocalContext.current, Str.view_booking_details),
+                                onClick = onClick,
+                                icon = Icons.Filled.Visibility,
+                                modifier = Modifier.fillMaxWidth()
                             )
                             YadadriOutlinedButton(
-                                text = str(LocalContext.current, Str.sort_price_low_high),
+                                text = "Write review",
                                 onClick = onReviewClick,
                                 icon = Icons.Filled.RateReview,
-                                modifier = Modifier.fillMaxWidth(0.34f)
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            YadadriOutlinedButton(
+                                text = "Book again",
+                                onClick = onReorderClick,
+                                icon = Icons.Filled.Replay,
+                                modifier = Modifier.fillMaxWidth()
                             )
                         }
                     }
@@ -348,13 +394,32 @@ fun BookingCard(
                                 text = str(LocalContext.current, Str.view_booking_details),
                                 onClick = onClick,
                                 icon = Icons.Filled.Visibility,
-                                modifier = Modifier.fillMaxWidth(0.5f)
+                                modifier = Modifier.weight(1f)
                             )
                             YadadriOutlinedButton(
-                                text = str(LocalContext.current, 0x7F0F003C),
+                                text = "Book again",
                                 onClick = onReorderClick,
                                 icon = Icons.Filled.Replay,
-                                modifier = Modifier.fillMaxWidth(0.5f)
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                    BookingStatus.REFUNDED, BookingStatus.EXPIRED -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            YadadriButton(
+                                text = str(LocalContext.current, Str.view_booking_details),
+                                onClick = onClick,
+                                icon = Icons.Filled.Visibility,
+                                modifier = Modifier.weight(1f)
+                            )
+                            YadadriOutlinedButton(
+                                text = "Book again",
+                                onClick = onReorderClick,
+                                icon = Icons.Filled.Replay,
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
@@ -380,10 +445,10 @@ fun BookingCard(
 @Composable
 fun BookingStatusChip(status: BookingStatus) {
     val (bgColor, textColor) = when (status) {
-        BookingStatus.PENDING -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
-        BookingStatus.CONFIRMED -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
+        BookingStatus.PENDING, BookingStatus.PENDING_PAYMENT, BookingStatus.PENDING_VERIFICATION -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+        BookingStatus.CONFIRMED, BookingStatus.CHECKED_IN -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
         BookingStatus.COMPLETED -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
-        BookingStatus.CANCELLED -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
+        BookingStatus.CANCELLED, BookingStatus.REFUNDED, BookingStatus.EXPIRED -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
         BookingStatus.NO_SHOW -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
     }
 

@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -65,6 +66,21 @@ import android.content.Context
 @Composable
 fun str(context: Context, @androidx.annotation.StringRes id: Int): String {
     return context.getString(id)
+}
+
+/**
+ * On-screen back arrow that performs the same action as the system back button.
+ */
+@Composable
+fun BackButton(tint: androidx.compose.ui.graphics.Color? = null) {
+    val dispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    androidx.compose.material3.IconButton(onClick = { dispatcher?.onBackPressed() }) {
+        androidx.compose.material3.Icon(
+            imageVector = Icons.Filled.ArrowBack,
+            contentDescription = "Back",
+            tint = tint ?: MaterialTheme.colorScheme.onSurface
+        )
+    }
 }
 
 @Composable
@@ -261,7 +277,7 @@ fun ErrorState(
         )
         onRetry?.let { retry ->
             YadadriButton(
-                text = str(LocalContext.current, Str.next), // try_again
+                text = "Try again",
                 onClick = retry,
                 modifier = Modifier.padding(top = 8.dp)
             )

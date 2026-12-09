@@ -108,10 +108,9 @@ const getDashboard = async (req, res) => {
 };
 
 /**
- * Get detailed user profile
+ * Get profile data (helper function that returns data instead of sending response)
  */
-const getProfile = async (req, res) => {
-  const user = req.user;
+const getProfileData = async (user) => {
   let profileData = {};
 
   if (user.role === 'customer') {
@@ -122,24 +121,32 @@ const getProfile = async (req, res) => {
     profileData = owner ? owner.toObject() : {};
   }
 
+  return {
+    id: user._id,
+    phone: user.phone,
+    fullName: user.fullName,
+    email: user.email,
+    role: user.role,
+    isVerified: user.isVerified,
+    language: user.language,
+    profileImage: user.profileImage,
+    address: user.address,
+    lastLogin: user.lastLogin,
+    createdAt: user.createdAt,
+    ...profileData,
+  };
+};
+
+/**
+ * Get detailed user profile
+ */
+const getProfile = async (req, res) => {
+  const user = req.user;
+  const profile = await getProfileData(user);
+
   res.json({
     success: true,
-    data: {
-      user: {
-        id: user._id,
-        phone: user.phone,
-        fullName: user.fullName,
-        email: user.email,
-        role: user.role,
-        isVerified: user.isVerified,
-        language: user.language,
-        profileImage: user.profileImage,
-        address: user.address,
-        lastLogin: user.lastLogin,
-        createdAt: user.createdAt,
-        ...profileData,
-      },
-    },
+    data: { user: profile },
   });
 };
 
@@ -173,10 +180,13 @@ const updateProfile = async (req, res) => {
   // Log activity
   await ActivityLog.logAuth(user, 'profile_update', true, { ip: req.ip });
 
+  // Get updated profile data
+  const profile = await getProfileData(user);
+
   res.json({
     success: true,
     message: 'Profile updated successfully',
-    data: { user: await getProfile(req, res) },
+    data: { user: profile },
   });
 };
 
@@ -697,6 +707,68 @@ const deleteUser = async (req, res) => {
   });
 };
 
+/**
+ * Get user's favorite lodges
+ */
+const getFavorites = async (req, res) => {
+  const user = req.user;
+  // The app needs the same lodge shape the listing endpoints return (pricing and
+  // roomCategories drive the "per night" price), so populate the full document
+  // instead of a narrow projection that leaves the card showing ₹0.
+  const customer = await Customer.findById(user._id).populate('favoriteLodges');
+  
+  if (!customer) {
+    return res.json({
+      success: true,
+      data: { favorites: [] },
+    });
+  }
+
+  res.json({
+    success: true,
+    data: { favorites: customer.favoriteLodges || [] },
+  });
+};
+
+/**
+ * Toggle favorite lodge
+ */
+const toggleFavorite = async (req, res) => {
+  const user = req.user;
+  const { lodgeId } = req.params;
+
+  const customer = await Customer.findById(user._id);
+  if (!customer) {
+    throw new NotFoundError('Customer profile not found');
+  }
+
+  const lodge = await Lodge.findById(lodgeId);
+  if (!lodge) {
+    throw new NotFoundError('Lodge not found');
+  }
+
+  const favorites = customer.favoriteLodges || [];
+  const index = favorites.findIndex((id) => id.toString() === lodgeId);
+  let isFavorite = false;
+
+  if (index === -1) {
+    favorites.push(lodgeId);
+    isFavorite = true;
+  } else {
+    favorites.splice(index, 1);
+    isFavorite = false;
+  }
+
+  customer.favoriteLodges = favorites;
+  await customer.save();
+
+  res.json({
+    success: true,
+    message: isFavorite ? 'Added to favorites' : 'Removed from favorites',
+    data: { isFavorite },
+  });
+};
+
 module.exports = {
   getDashboard,
   getProfile,
@@ -720,4 +792,6 @@ module.exports = {
   getUserById,
   updateUserByAdmin,
   deleteUser,
+  getFavorites,
+  toggleFavorite,
 };

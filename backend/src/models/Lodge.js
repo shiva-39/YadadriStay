@@ -11,14 +11,12 @@ const lodgeSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
       required: [true, 'Lodge owner is required'],
-      index: true,
     },
     name: {
       type: String,
       required: [true, 'Lodge name is required'],
       trim: true,
       maxlength: [200, 'Lodge name cannot exceed 200 characters'],
-      index: 'text',
     },
     slug: {
       type: String,
@@ -172,7 +170,6 @@ const lodgeSchema = new mongoose.Schema(
       type: String,
       enum: ['draft', 'pending_approval', 'approved', 'rejected', 'suspended', 'deactivated'],
       default: 'draft',
-      index: true,
     },
     approvalNotes: String,
     approvedBy: {
@@ -251,17 +248,21 @@ lodgeSchema.virtual('bookings', {
 
 // Virtual for primary image
 lodgeSchema.virtual('primaryImage').get(function () {
+  if (!this.images || !Array.isArray(this.images) || this.images.length === 0) {
+    return null;
+  }
   const primary = this.images.find((img) => img.isPrimary);
   return primary ? primary.url : this.images[0]?.url || null;
 });
 
 // Virtual for distance from temple (calculated)
 lodgeSchema.virtual('calculatedDistanceFromTemple').get(function () {
-  if (this.address.coordinates && process.env.TEMPLE_COORDINATES) {
-    const templeCoords = process.env.TEMPLE_COORDINATES.split(',').map(Number);
-    if (templeCoords.length === 2) {
-      return calculateDistance(this.address.coordinates, templeCoords);
-    }
+  if (!this.address || !this.address.coordinates || !process.env.TEMPLE_COORDINATES) {
+    return this.address?.distanceFromTemple;
+  }
+  const templeCoords = process.env.TEMPLE_COORDINATES.split(',').map(Number);
+  if (templeCoords.length === 2) {
+    return calculateDistance(this.address.coordinates, templeCoords);
   }
   return this.address.distanceFromTemple;
 });
@@ -353,7 +354,6 @@ lodgeSchema.statics.search = function (filters = {}) {
 // Indexes
 lodgeSchema.index({ owner: 1, status: 1 });
 lodgeSchema.index({ 'address.city': 1, 'address.pincode': 1 });
-lodgeSchema.index({ 'address.coordinates': '2dsphere' });
 lodgeSchema.index({ status: 1, isActive: 1 });
 lodgeSchema.index({ isFeatured: -1, priority: -1 });
 lodgeSchema.index({ createdAt: -1 });

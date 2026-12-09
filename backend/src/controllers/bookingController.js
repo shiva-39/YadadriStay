@@ -607,6 +607,121 @@ const updateBookingStatus = async (req, res) => {
   });
 };
 
+/**
+ * Rebook cancelled booking
+ */
+const rebookBooking = async (req, res) => {
+  const customer = req.user;
+  const { id } = req.params;
+
+  const booking = await Booking.findOne({ _id: id, customer: customer._id });
+  if (!booking) {
+    throw new NotFoundError('Booking not found');
+  }
+
+  if (booking.status !== 'cancelled') {
+    throw new BadRequestError('Only cancelled bookings can be rebooked');
+  }
+
+  // Check availability again
+  const availability = await RoomInventory.getAvailabilityForRange(
+    booking.lodge,
+    booking.roomCategory,
+    booking.checkInDate,
+    booking.checkOutDate
+  );
+
+  const minAvailable = Math.min(...availability.map(a => a.availableRooms));
+  if (minAvailable < booking.rooms) {
+    throw new ConflictError('Rooms no longer available for the selected dates');
+  }
+
+  // Reserve inventory again
+  await RoomInventory.reserveRoomsUnified(
+    booking.lodge,
+    booking.roomCategory,
+    booking.checkInDate,
+    booking.checkOutDate,
+    booking.rooms,
+    booking._id,
+    10
+  );
+
+  // Create new booking based on old one
+  const newBooking = new Booking({
+    customer: customer._id,
+    lodge: booking.lodge,
+    roomCategory: booking.roomCategory,
+    guests: booking.guests,
+    rooms: booking.rooms,
+    checkInDate: booking.checkInDate,
+    checkOutDate: booking.checkOutDate,
+    specialRequests: booking.specialRequests,
+    contactPhone: booking.contactPhone,
+    contactEmail: booking.contactEmail,
+    source: 'android_app',
+  });
+
+  // Calculate pricing
+  const settings = await AdminSettings.getSettings();
+  const lodge = await Lodge.findById(booking.lodge);
+  const advancePercentage = lodge.policies.advancePaymentPercentage || settings.payments.defaultAdvancePercentage;
+  newBooking.calculatePricing(await RoomCategory.findById(booking.roomCategory), advancePercentage);
+  newBooking.expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+  await newBooking.save();
+
+  // Create payment record
+  const upiSettings = await AdminSettings.getSection('upi');
+  const upiQR = upiSettings.qrCodeUrl;
+
+  const payment = await Payment.create({
+    booking: newBooking._id,
+    customer: customer._id,
+    lodge: booking.lodge,
+    amount: newBooking.pricing.advanceAmount,
+    upi: {
+      vpa: upiSettings.vpa,
+      qrCodeUrl: upiQR,
+    },
+    status: 'awaiting_payment',
+  });
+
+  newBooking.payment = payment._id;
+  newBooking.status = 'pending_payment';
+  await newBooking.save();
+
+  await ActivityLog.logBooking(customer, newBooking, 'rebook', { 
+    originalBookingId: booking._id,
+    ip: req.ip 
+  });
+
+  res.status(201).json({
+    success: true,
+    message: 'Booking recreated. Please complete payment within 10 minutes.',
+    data: {
+      booking: {
+        id: newBooking._id,
+        bookingId: newBooking.bookingId,
+        status: newBooking.status,
+        checkInDate: newBooking.checkInDate,
+        checkOutDate: newBooking.checkOutDate,
+        pricing: newBooking.pricing,
+        expiresAt: newBooking.expiresAt,
+      },
+      payment: {
+        id: payment._id,
+        paymentId: payment.paymentId,
+        amount: payment.amount,
+        upi: {
+          vpa: payment.upi.vpa,
+          qrCodeUrl: payment.upi.qrCodeUrl,
+        },
+      },
+    },
+  });
+};
+
 module.exports = {
   createBooking,
   getMyBookings,
@@ -622,4 +737,5 @@ module.exports = {
   getAllBookings,
   getBookingByIdAdmin,
   updateBookingStatus,
+  rebookBooking,
 };

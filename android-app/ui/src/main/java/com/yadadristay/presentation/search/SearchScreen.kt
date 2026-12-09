@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -67,7 +68,7 @@ import kotlin.math.roundToInt
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun SearchScreen(
-    viewModel: SearchViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
+    viewModel: SearchViewModel = hiltViewModel(),
     onNavigate: (NavigationRoute) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -89,13 +90,7 @@ fun SearchScreen(
                         )
                     },
                     navigationIcon = {
-                        IconButton(onClick = { /* Navigate back */ }) {
-                            Icon(
-                                imageVector = Icons.Filled.ArrowBack,
-                                contentDescription = "Back",
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
+                        com.yadadristay.presentation.components.BackButton()
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.surface,
@@ -117,7 +112,7 @@ fun SearchScreen(
             // Results
             item {
                 SectionHeader(
-                    title = str(LocalContext.current, Str.no_reviews_yet), // results_found
+                    title = "Results",
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                 )
             }
@@ -128,7 +123,7 @@ fun SearchScreen(
                         icon = Icons.Filled.SearchOff,
                         title = str(LocalContext.current, Str.no_results),
                         message = str(LocalContext.current, Str.try_adjusting_filters),
-                        actionText = str(LocalContext.current, Str.credit_debit_card), // clear_filters
+                        actionText = "Clear filters",
                         onActionClick = { viewModel.clearFilters() },
                         modifier = Modifier.padding(top = 100.dp)
                     )
@@ -183,7 +178,7 @@ fun SearchFilters(
             if (filters.hasActiveFilters) {
                 TextButton(onClick = onClearFilters) {
                     Text(
-                        text = str(LocalContext.current, Str.customize_notifications), // clear_all
+                        text = "Clear all",
                         color = MaterialTheme.colorScheme.primary
                     )
                 }

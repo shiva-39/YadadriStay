@@ -1,10 +1,11 @@
 package com.yadadristay.domain.usecase.user
 
+import com.yadadristay.domain.model.LodgeSummary
 import com.yadadristay.domain.model.UserProfile
 import com.yadadristay.domain.model.ProfileStats
 import com.yadadristay.domain.repository.AuthRepository
+import com.yadadristay.domain.repository.BookingRepository
 import com.yadadristay.domain.repository.ProfileRepository
-import com.yadadristay.domain.repository.SettingsRepository
 import com.yadadristay.domain.util.Result
 import javax.inject.Inject
 
@@ -19,20 +20,26 @@ class GetProfileUseCase @Inject constructor(
 }
 
 class GetProfileStatsUseCase @Inject constructor(
-    private val profileRepository: ProfileRepository
+    private val profileRepository: ProfileRepository,
+    private val bookingRepository: BookingRepository
 ) {
     operator suspend fun invoke(): Result<ProfileStats> {
-        // Get favorites count
+        // The API does not keep counter fields on the user document, so the real
+        // numbers come from the bookings list and the favourites list.
         val favoritesResult = profileRepository.getFavorites()
         val favoritesCount = when (favoritesResult) {
             is Result.Success -> favoritesResult.data.size
             is Result.Error -> 0
         }
 
-        // Get profile for other stats
-        // For now, return placeholder
+        val bookingsResult = bookingRepository.getMyBookings(null, 1)
+        val bookingsTotal = when (bookingsResult) {
+            is Result.Success -> bookingsResult.data.total
+            is Result.Error -> 0
+        }
+
         return Result.success(ProfileStats(
-            totalStays = 0,
+            totalStays = bookingsTotal,
             totalFavorites = favoritesCount,
             totalReviews = 0,
             averageRating = 0f
@@ -40,43 +47,31 @@ class GetProfileStatsUseCase @Inject constructor(
     }
 }
 
-class UpdateNotificationSettingsUseCase @Inject constructor(
-    private val settingsRepository: SettingsRepository
+class GetFavoritesUseCase @Inject constructor(
+    private val profileRepository: ProfileRepository
 ) {
-    operator fun invoke(
-        push: Boolean? = null,
-        email: Boolean? = null,
-        sms: Boolean? = null
-    ): Result<Unit> {
-        push?.let { settingsRepository.setNotificationsEnabled(it) }
-        return Result.success(Unit)
+    operator suspend fun invoke(): Result<List<LodgeSummary>> = profileRepository.getFavorites()
+}
+
+class UpdateProfileUseCase @Inject constructor(
+    private val profileRepository: ProfileRepository
+) {
+    operator suspend fun invoke(fullName: String?, email: String?): Result<UserProfile> {
+        return profileRepository.updateProfile(
+            com.yadadristay.domain.repository.UpdateProfileRequest(
+                fullName = fullName,
+                email = email,
+                avatar = null
+            )
+        )
     }
 }
 
-class UpdateAppearanceSettingsUseCase @Inject constructor(
-    private val settingsRepository: SettingsRepository
+class ChangePasswordUseCase @Inject constructor(
+    private val profileRepository: ProfileRepository
 ) {
-    operator fun invoke(
-        darkMode: Boolean? = null,
-        fontSize: FontSize? = null,
-        language: Language? = null
-    ): Result<Unit> {
-        darkMode?.let { settingsRepository.setDarkMode(it) }
-        language?.let { settingsRepository.setLanguage(it.name) }
-        return Result.success(Unit)
+    operator suspend fun invoke(currentPassword: String, newPassword: String): Result<Unit> {
+        return profileRepository.changePassword(currentPassword, newPassword)
     }
 }
 
-enum class FontSize(val displayName: String) {
-    SMALL("Small"),
-    MEDIUM("Medium"),
-    LARGE("Large"),
-    EXTRA_LARGE("Extra Large")
-}
-
-enum class Language(val displayName: String) {
-    ENGLISH("English"),
-    HINDI("हिंदी"),
-    TELUGU("తెలుగు"),
-    TAMIL("தமிழ்")
-}

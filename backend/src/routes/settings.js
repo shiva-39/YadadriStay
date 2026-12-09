@@ -13,6 +13,13 @@ const { catchAsync } = require('../middleware/errorHandler');
 const { handleValidation, rules } = require('../middleware/validation');
 const { uploadUpiQrCode, handleUploadError } = require('../middleware/upload');
 
+/**
+ * @route GET /api/settings/public
+ * @desc Get public platform settings (no auth required)
+ * @access Public
+ */
+router.get('/public', catchAsync(settingsController.getPublicSettings));
+
 // All routes require super admin
 router.use(authenticate, requireSuperAdmin);
 

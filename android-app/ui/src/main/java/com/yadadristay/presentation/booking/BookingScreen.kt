@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -79,7 +80,7 @@ fun BookingScreen(
     checkOut: String,
     guests: Int,
     rooms: Int,
-    viewModel: BookingViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
+    viewModel: BookingViewModel = hiltViewModel(),
     onNavigate: (NavigationRoute) -> Unit
 ) {
     // Initialize ViewModel with booking parameters
@@ -88,6 +89,13 @@ fun BookingScreen(
         viewModel.loadBookingSummary()
     }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    // The booking is created first; once the backend returns its id we can move on to payment.
+    androidx.compose.runtime.LaunchedEffect(uiState.bookingId) {
+        uiState.bookingId?.takeIf { it.isNotBlank() }?.let { id ->
+            onNavigate(NavigationRoute.Payment(bookingId = id))
+        }
+    }
 
     LoadingOverlay(isLoading = uiState.isLoading && uiState.bookingSummary == null) {
         LazyColumn(
@@ -99,13 +107,7 @@ fun BookingScreen(
                 TopAppBar(
                     modifier = Modifier.fillMaxWidth(),
                     navigationIcon = {
-                        IconButton(onClick = { /* Navigate back */ }) {
-                            Icon(
-                                imageVector = Icons.Filled.ArrowBack,
-                                contentDescription = "Back",
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
+                        com.yadadristay.presentation.components.BackButton()
                     },
                     title = {
                         Text(
@@ -133,7 +135,11 @@ fun BookingScreen(
                         onAddGuest = { viewModel.addGuest() },
                         onRemoveGuest = { viewModel.removeGuest(it) },
                         onTermsChange = { viewModel.setTermsAccepted(it) },
-                        onContinueClick = { onNavigate(NavigationRoute.Payment(bookingId = uiState.bookingId!!)) }
+                        errorMessage = uiState.errorMessage,
+                        isSubmitting = uiState.isLoading,
+                        onContinueClick = { viewModel.confirmBooking() },
+                        // Bounded height: the content owns a scrolling list of its own.
+                        modifier = Modifier.fillParentMaxHeight()
                     )
                 }
             } else if (!uiState.isLoading) {
@@ -162,6 +168,8 @@ fun BookingContent(
     onRemoveGuest: (Int) -> Unit,
     onTermsChange: (Boolean) -> Unit,
     onContinueClick: () -> Unit,
+    errorMessage: String? = null,
+    isSubmitting: Boolean = false,
     modifier: Modifier = Modifier.fillMaxWidth()
 ) {
     var specialRequestsText by remember { mutableStateOf(specialRequests) }
@@ -172,7 +180,7 @@ fun BookingContent(
             .padding(bottom = 100.dp)
     ) {
         LazyColumn(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.weight(1f).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Booking Summary Card
@@ -208,17 +216,19 @@ fun BookingContent(
                 }
             }
 
-            items(guestDetails) { guest ->
+            // Indexed: two guests can hold identical data, and indexOf() would then write the
+            // edit into the wrong row.
+            itemsIndexed(guestDetails) { index, guest ->
                 GuestDetailCard(
                     guest = guest,
-                    index = guestDetails.indexOf(guest),
+                    index = index,
                     onChange = { updatedGuest ->
                         val newList = guestDetails.toMutableList()
-                        newList[guestDetails.indexOf(guest)] = updatedGuest
+                        newList[index] = updatedGuest
                         onGuestDetailsChange(newList)
                     },
-                    onRemove = { onRemoveGuest(guestDetails.indexOf(guest)) },
-                    isPrimary = guestDetails.indexOf(guest) == 0,
+                    onRemove = { onRemoveGuest(index) },
+                    isPrimary = index == 0,
                     canRemove = guestDetails.size > 1
                 )
             }
@@ -261,11 +271,20 @@ fun BookingContent(
             }
         }
 
+        errorMessage?.let { message ->
+            Text(
+                text = message,
+                color = MaterialTheme.colorScheme.error,
+                fontSize = 13.sp,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+            )
+        }
+
         // Bottom Confirm Bar
         BottomConfirmBar(
             totalAmount = summary.totalAmount,
             onClick = onContinueClick,
-            enabled = termsAccepted && guestDetails.all { it.isValid }
+            enabled = termsAccepted && guestDetails.isNotEmpty() && guestDetails.all { it.isValid } && !isSubmitting
         )
     }
 }
@@ -290,6 +309,7 @@ fun BookingSummaryCard(
                 verticalAlignment = Alignment.Top
             ) {
                 Column(
+                    modifier = Modifier.weight(1f).padding(end = 12.dp),
                     horizontalAlignment = Alignment.Start,
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -340,27 +360,27 @@ fun BookingSummaryCard(
             ) {
                 SummaryItem(
                     icon = Icons.Filled.CalendarMonth,
-                    label = str(LocalContext.current, 0x7F0F0058),
-                    value = summary.checkInDate,
-                    modifier = Modifier.fillMaxWidth(0.25f)
+                    label = str(LocalContext.current, Str.check_in),
+                    value = shortBookingDate(summary.checkInDate),
+                    modifier = Modifier.weight(1f)
                 )
                 SummaryItem(
                     icon = Icons.Filled.CalendarMonth,
-                    label = str(LocalContext.current, 0x7F0F0059),
-                    value = summary.checkOutDate,
-                    modifier = Modifier.fillMaxWidth(0.25f)
+                    label = str(LocalContext.current, Str.check_out),
+                    value = shortBookingDate(summary.checkOutDate),
+                    modifier = Modifier.weight(1f)
                 )
                 SummaryItem(
                     icon = Icons.Filled.Person,
                     label = str(LocalContext.current, Str.guests),
-                    value = "${summary.numberOfGuests} ${str(LocalContext.current, Str.guests)}",
-                    modifier = Modifier.fillMaxWidth(0.25f)
+                    value = "${summary.numberOfGuests}",
+                    modifier = Modifier.weight(1f)
                 )
                 SummaryItem(
                     icon = Icons.Filled.Home,
-                    label = str(LocalContext.current, Str.rooms),
-                    value = "${summary.numberOfRooms} ${str(LocalContext.current, Str.rooms)}",
-                    modifier = Modifier.fillMaxWidth(0.25f)
+                    label = "Rooms",
+                    value = "${summary.numberOfRooms}",
+                    modifier = Modifier.weight(1f)
                 )
             }
 
@@ -375,7 +395,7 @@ fun BookingSummaryCard(
             )
 
             PriceRow(
-                label = str(LocalContext.current, Str.starting_from), // room_charges
+                label = "Room charges",
                 value = "₹${summary.roomCharges}",
                 isTotal = false
             )
@@ -505,7 +525,7 @@ fun GuestDetailCard(
                         }
                     }
                     Text(
-                        text = str(LocalContext.current, Str.guests_count), // guest_number
+                        text = "Guest",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -554,7 +574,7 @@ fun GuestDetailCard(
                         modifier = Modifier.fillMaxWidth(0.5f)
                     )
                     YadadriTextField(
-                        label = str(LocalContext.current, Str.phone_or_email), // phone
+                        label = "Phone",
                         value = guest.phone,
                         onValueChange = { onChange(guest.copy(phone = it)) },
                         placeholder = str(LocalContext.current, Str.enter_phone),
@@ -569,7 +589,7 @@ fun GuestDetailCard(
                 }
 
                 YadadriTextField(
-                    label = str(LocalContext.current, Str.enter_id_proof), // id_proof
+                    label = "ID proof",
                     value = guest.idProof,
                     onValueChange = { onChange(guest.copy(idProof = it)) },
                     placeholder = str(LocalContext.current, Str.enter_id_proof),
@@ -656,4 +676,11 @@ fun BottomConfirmBar(
             )
         }
     }
+}
+/** "2026-12-02" -> "2 Dec" so four summary cells fit on a phone screen. */
+private fun shortBookingDate(iso: String): String = try {
+    java.time.LocalDate.parse(iso.take(10))
+        .format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))
+} catch (e: Exception) {
+    iso
 }

@@ -218,8 +218,6 @@ const offlineBookingSchema = new mongoose.Schema(
 offlineBookingSchema.index({ lodge: 1, status: 1 });
 offlineBookingSchema.index({ lodge: 1, checkInDate: 1, checkOutDate: 1 });
 offlineBookingSchema.index({ recordedBy: 1, createdAt: -1 });
-offlineBookingSchema.index({ customerPhone: 1 });
-offlineBookingSchema.index({ bookingId: 1 });
 
 // Virtual for total guests
 offlineBookingSchema.virtual('totalGuests').get(function () {

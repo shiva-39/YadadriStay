@@ -13,7 +13,8 @@ import javax.inject.Inject
 
 @HiltViewModel
 class BookingConfirmationViewModel @Inject constructor(
-    private val getBookingDetailUseCase: GetBookingDetailUseCase
+    private val getBookingDetailUseCase: GetBookingDetailUseCase,
+    private val getProfileUseCase: com.yadadristay.domain.usecase.user.GetProfileUseCase
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(BookingConfirmationUiState())
@@ -49,7 +50,11 @@ class BookingConfirmationViewModel @Inject constructor(
         numberOfGuests = detail.guests,
         numberOfRooms = detail.roomsBooked,
         amountPaid = detail.pricing.totalAmount.toInt(),
-        confirmationEmail = "user@example.com"
+        // Show the signed-in customer's real address instead of a placeholder.
+        confirmationEmail = when (val profile = getProfileUseCase()) {
+            is Result.Success -> profile.data.email.orEmpty()
+            is Result.Error -> ""
+        }
     )
 }
 

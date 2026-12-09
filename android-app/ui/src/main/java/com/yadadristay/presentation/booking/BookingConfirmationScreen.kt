@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -54,6 +55,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.ui.text.style.TextAlign
@@ -62,10 +64,14 @@ import androidx.compose.ui.text.style.TextAlign
 @Composable
 fun BookingConfirmationScreen(
     bookingId: String,
-    viewModel: BookingConfirmationViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
+    viewModel: BookingConfirmationViewModel = hiltViewModel(),
     onNavigate: (NavigationRoute) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    androidx.compose.runtime.LaunchedEffect(bookingId) {
+        viewModel.loadBooking(bookingId)
+    }
 
     LoadingOverlay(isLoading = uiState.isLoading && uiState.booking == null) {
         LazyColumn(
@@ -95,7 +101,9 @@ fun BookingConfirmationScreen(
                     BookingConfirmationContent(
                         booking = uiState.booking!!,
                         onViewDetailsClick = { onNavigate(NavigationRoute.BookingDetail(bookingId = bookingId)) },
-                        onGoHomeClick = { onNavigate(NavigationRoute.Home) }
+                        onGoHomeClick = { onNavigate(NavigationRoute.Home) },
+                        // Bounded height: the content owns a scrolling list of its own.
+                        modifier = Modifier.fillParentMaxHeight()
                     )
                 }
             } else if (!uiState.isLoading) {
@@ -225,40 +233,42 @@ fun BookingConfirmationContent(
 
                     DetailRow(
                         icon = Icons.Filled.LocationOn,
-                        label = str(LocalContext.current, 0x7F0F00A6), // lodge
+                        label = "Lodge",
                         value = booking.lodgeName
                     )
                     DetailRow(
                         icon = Icons.Filled.Home,
-                        label = str(LocalContext.current, Str.select_room), // room_type
+                        label = "Room type",
                         value = booking.roomType
                     )
                     DetailRow(
                         icon = Icons.Filled.CalendarMonth,
-                        label = str(LocalContext.current, 0x7F0F0058),
+                        label = str(LocalContext.current, Str.check_in),
                         value = "${booking.checkInDate} · ${booking.checkInTime}"
                     )
                     DetailRow(
                         icon = Icons.Filled.CalendarMonth,
-                        label = str(LocalContext.current, 0x7F0F0059),
+                        label = str(LocalContext.current, Str.check_out),
                         value = "${booking.checkOutDate} · ${booking.checkOutTime}"
                     )
                     DetailRow(
                         icon = Icons.Filled.Person,
                         label = str(LocalContext.current, Str.guests),
-                        value = "${booking.numberOfGuests} ${str(LocalContext.current, Str.guests)} · ${booking.numberOfRooms} ${str(LocalContext.current, Str.rooms)}"
+                        value = "${booking.numberOfGuests} ${if (booking.numberOfGuests == 1) "Guest" else "Guests"} · ${booking.numberOfRooms} ${if (booking.numberOfRooms == 1) "Room" else "Rooms"}"
                     )
                     DetailRow(
-                        icon = Icons.Filled.Email,
-                        label = str(LocalContext.current, 0x7F0F01D2), // amount_paid
+                        icon = Icons.Filled.Payments,
+                        label = "Total amount",
                         value = "₹${booking.amountPaid}",
                         valueColor = MaterialTheme.colorScheme.primary
                     )
-                    DetailRow(
-                        icon = Icons.Filled.Email,
-                        label = str(LocalContext.current, Str.share_experience), // confirmation_sent_to
-                        value = booking.confirmationEmail
-                    )
+                    if (booking.confirmationEmail.isNotBlank()) {
+                        DetailRow(
+                            icon = Icons.Filled.Email,
+                            label = "Confirmation sent to",
+                            value = booking.confirmationEmail
+                        )
+                    }
                 }
             }
         }
@@ -288,7 +298,7 @@ fun BookingConfirmationContent(
                     )
                     NextStepItem(
                         step = 2,
-                        title = str(LocalContext.current, 0x7F0F0058),
+                        title = str(LocalContext.current, Str.check_in),
                         description = str(LocalContext.current, Str.show_booking_reference)
                     )
                     NextStepItem(

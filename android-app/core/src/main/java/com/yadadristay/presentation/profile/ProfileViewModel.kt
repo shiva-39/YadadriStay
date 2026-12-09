@@ -62,7 +62,7 @@ class ProfileViewModel @Inject constructor(
             val result = logoutUseCase()
             when (result) {
                 is Result.Success -> {
-                    // Navigation handled by caller
+                    _uiState.value = _uiState.value.copy(loggedOut = true)
                 }
                 is Result.Error -> {
                     _uiState.value = _uiState.value.copy(errorMessage = result.exception.message)
@@ -92,7 +92,9 @@ data class ProfileUiState(
     val profile: ProfileUiModel? = null,
     val stats: ProfileStatsUiModel = ProfileStatsUiModel(),
     val isLoading: Boolean = false,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    /** Set once the session has been cleared, so the UI can return to the login screen. */
+    val loggedOut: Boolean = false
 )
 
 data class ProfileUiModel(

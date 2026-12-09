@@ -115,7 +115,7 @@ class GetAvailableRoomsUseCase @Inject constructor(
         checkIn: String,
         checkOut: String
     ): Result<List<AvailableRoom>> {
-        return Result.success(emptyList())
+        return lodgeRepository.getAvailableRooms(lodgeId, roomCategoryId, checkIn, checkOut)
     }
 }
 
@@ -123,13 +123,6 @@ class GetReviewSummaryUseCase @Inject constructor(
     private val reviewRepository: ReviewRepository
 ) {
     operator suspend fun invoke(lodgeId: String): Result<ReviewSummary> {
-        return Result.success(
-            ReviewSummary(
-                overallRating = 0f,
-                totalReviews = 0,
-                ratingBreakdown = emptyMap(),
-                categoryRatings = emptyMap()
-            )
-        )
+        return reviewRepository.getReviewSummary(lodgeId)
     }
 }

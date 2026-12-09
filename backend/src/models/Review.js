@@ -13,19 +13,16 @@ const reviewSchema = new mongoose.Schema(
       ref: 'Booking',
       required: [true, 'Booking is required'],
       unique: true,
-      index: true,
     },
     customer: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
       required: [true, 'Customer is required'],
-      index: true,
     },
     lodge: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Lodge',
       required: [true, 'Lodge is required'],
-      index: true,
     },
     roomCategory: {
       type: mongoose.Schema.Types.ObjectId,
@@ -70,7 +67,6 @@ const reviewSchema = new mongoose.Schema(
       type: String,
       enum: ['pending', 'approved', 'rejected', 'hidden'],
       default: 'pending',
-      index: true,
     },
     // Moderation
     moderatedBy: {
@@ -176,9 +172,9 @@ reviewSchema.statics.getApprovedForLodge = function (lodgeId, options = {}) {
 };
 
 // Static method to get review statistics for lodge
-reviewSchema.statics.getStatisticsForLodge = async function (lodgeId) {
-  const stats = await this.aggregate([
-    { $match: { lodge: mongoose.Types.ObjectId(lodgeId), status: 'approved' } },
+  reviewSchema.statics.getStatisticsForLodge = async function (lodgeId) {
+    const stats = await this.aggregate([
+      { $match: { lodge: new mongoose.Types.ObjectId(lodgeId), status: 'approved' } },
     {
       $group: {
         _id: null,
@@ -187,15 +183,13 @@ reviewSchema.statics.getStatisticsForLodge = async function (lodgeId) {
         ratingDistribution: {
           $push: '$rating',
         },
-        detailedAverages: {
-          $avg: {
-            cleanliness: '$detailedRating.cleanliness',
-            service: '$detailedRating.service',
-            location: '$detailedRating.location',
-            valueForMoney: '$detailedRating.valueForMoney',
-            amenities: '$detailedRating.amenities',
-          },
-        },
+        // Every $group field has to be an accumulator, so the sub-rating averages
+        // are collected as separate fields and re-shaped into detailedAverages below.
+        cleanlinessAvg: { $avg: '$detailedRating.cleanliness' },
+        serviceAvg: { $avg: '$detailedRating.service' },
+        locationAvg: { $avg: '$detailedRating.location' },
+        valueForMoneyAvg: { $avg: '$detailedRating.valueForMoney' },
+        amenitiesAvg: { $avg: '$detailedRating.amenities' },
       },
     },
   ]);
@@ -218,7 +212,13 @@ reviewSchema.statics.getStatisticsForLodge = async function (lodgeId) {
     averageRating: Math.round(stats[0].averageRating * 10) / 10,
     totalReviews: stats[0].totalReviews,
     ratingDistribution: distribution,
-    detailedAverages: stats[0].detailedAverages || {},
+    detailedAverages: {
+      cleanliness: stats[0].cleanlinessAvg || 0,
+      service: stats[0].serviceAvg || 0,
+      location: stats[0].locationAvg || 0,
+      valueForMoney: stats[0].valueForMoneyAvg || 0,
+      amenities: stats[0].amenitiesAvg || 0,
+    },
   };
 };
 

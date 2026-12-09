@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -65,10 +66,14 @@ import androidx.compose.material.icons.filled.Star
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun ProfileScreen(
-    viewModel: ProfileViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
+    viewModel: ProfileViewModel = hiltViewModel(),
     onNavigate: (NavigationRoute) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    androidx.compose.runtime.LaunchedEffect(uiState.loggedOut) {
+        if (uiState.loggedOut) onNavigate(NavigationRoute.Auth)
+    }
 
     LoadingOverlay(isLoading = uiState.isLoading && uiState.profile == null) {
         LazyColumn(
@@ -110,7 +115,6 @@ fun ProfileScreen(
                         onSettingsClick = { onNavigate(NavigationRoute.Settings) },
                         onMyBookingsClick = { onNavigate(NavigationRoute.MyBookings) },
                         onFavoritesClick = { onNavigate(NavigationRoute.Favorites) },
-                        onReviewsClick = { onNavigate(NavigationRoute.Reviews(lodgeId = "")) },
                         onTransportClick = { onNavigate(NavigationRoute.Transport) },
                         onHelpClick = { onNavigate(NavigationRoute.HelpSupport) },
                         onLogoutClick = { viewModel.logout() }
@@ -136,7 +140,6 @@ fun ProfileContent(
     onSettingsClick: () -> Unit,
     onMyBookingsClick: () -> Unit,
     onFavoritesClick: () -> Unit,
-    onReviewsClick: () -> Unit,
     onTransportClick: () -> Unit,
     onHelpClick: () -> Unit,
     onLogoutClick: () -> Unit,
@@ -169,12 +172,6 @@ fun ProfileContent(
                 title = str(LocalContext.current, Str.my_favorites),
                 subtitle = str(LocalContext.current, Str.saved_lodges),
                 onClick = onFavoritesClick
-            )
-            ProfileMenuItem(
-                icon = Icons.Filled.RateReview,
-                title = str(LocalContext.current, Str.profile_reviews),
-                subtitle = str(LocalContext.current, Str.reviews_you_wrote),
-                onClick = onReviewsClick
             )
             ProfileMenuItem(
                 icon = Icons.Filled.DirectionsBus,
@@ -283,12 +280,6 @@ fun ProfileHeader(
                 )
             }
 
-            // Member since
-            Text(
-                text = str(LocalContext.current, Str.highest_rating), // member_since
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.6f)
-            )
         }
     }
 }
@@ -306,25 +297,25 @@ fun ProfileStatsRow(
             icon = Icons.Filled.Hotel,
             label = str(LocalContext.current, Str.stays),
             value = "${stats.totalStays}",
-            modifier = Modifier.fillMaxWidth(0.25f)
+            modifier = Modifier.weight(1f)
         )
         StatItem(
             icon = Icons.Filled.Favorite,
             label = str(LocalContext.current, Str.favorites),
             value = "${stats.totalFavorites}",
-            modifier = Modifier.fillMaxWidth(0.25f)
+            modifier = Modifier.weight(1f)
         )
         StatItem(
             icon = Icons.Filled.RateReview,
             label = str(LocalContext.current, Str.profile_reviews),
             value = "${stats.totalReviews}",
-            modifier = Modifier.fillMaxWidth(0.25f)
+            modifier = Modifier.weight(1f)
         )
         StatItem(
             icon = Icons.Filled.Star,
             label = str(LocalContext.current, Str.avg_rating),
             value = String.format("%.1f", stats.averageRating),
-            modifier = Modifier.fillMaxWidth(0.25f)
+            modifier = Modifier.weight(1f)
         )
     }
 }

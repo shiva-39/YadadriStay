@@ -77,6 +77,7 @@ const corsOptions = {
       'http://localhost:3000',
       'http://localhost:5173',
       'http://localhost:5174',
+      'http://localhost:5175',
     ].filter(Boolean);
 
     // Allow requests with no origin (mobile apps, Postman, etc.)
@@ -96,36 +97,52 @@ const corsOptions = {
 app.use(cors(corsOptions));
 app.options('*', cors(corsOptions));
 
-// Rate limiting
-const limiter = rateLimit({
-  windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS) || 15 * 60 * 1000,
-  max: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS) || 100,
-  message: {
-    success: false,
-    message: 'Too many requests from this IP, please try again later.',
-  },
-  standardHeaders: true,
-  legacyHeaders: false,
-});
-app.use('/api/', limiter);
-
-// Stricter rate limiting for auth endpoints
-const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 10,
-  message: {
-    success: false,
-    message: 'Too many authentication attempts, please try again later.',
-  },
-});
-app.use('/api/auth/login', authLimiter);
-app.use('/api/auth/register', authLimiter);
-
-// Body parsing middleware
+// Body parsing middleware (MUST be before rate limiters)
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());
 app.use(compression());
+
+// Rate limiting configuration
+const isTestEnv = process.env.NODE_ENV === 'test';
+const isDevelopment = process.env.NODE_ENV === 'development';
+const disableRateLimit = process.env.DISABLE_RATE_LIMIT === 'true';
+
+// Skip rate limiting entirely if disabled
+if (!disableRateLimit) {
+  // Global rate limiter - relaxed for development and test environments
+  const globalMaxRequests = isTestEnv ? 10000 : isDevelopment ? 1000 : (parseInt(process.env.RATE_LIMIT_MAX_REQUESTS) || 100);
+  const limiter = rateLimit({
+    windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS) || 15 * 60 * 1000,
+    max: globalMaxRequests,
+    message: {
+      success: false,
+      message: 'Too many requests from this IP, please try again later.',
+    },
+    standardHeaders: true,
+    legacyHeaders: false,
+    // Skip successful requests from counting towards limit in development
+    skipSuccessfulRequests: isDevelopment,
+    // Skip failed requests from counting towards limit in development
+    skipFailedRequests: isDevelopment,
+  });
+  app.use('/api/', limiter);
+
+  // Stricter rate limiting for auth endpoints - relaxed for development and test
+  const authMaxRequests = isTestEnv ? 1000 : isDevelopment ? 100 : 10;
+  const authLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: authMaxRequests,
+    message: {
+      success: false,
+      message: 'Too many authentication attempts, please try again later.',
+    },
+    skipSuccessfulRequests: isDevelopment,
+    skipFailedRequests: isDevelopment,
+  });
+  app.use('/api/auth/login', authLimiter);
+  app.use('/api/auth/register', authLimiter);
+}
 
 // Logging
 if (process.env.NODE_ENV !== 'test') {
@@ -231,6 +248,9 @@ process.on('uncaughtException', (err) => {
   process.exit(1);
 });
 
-startServer();
+// Only start server if not in test mode (tests will import app and test directly)
+if (process.env.NODE_ENV !== 'test') {
+  startServer();
+}
 
 module.exports = { app, httpServer, io };

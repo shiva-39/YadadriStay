@@ -20,6 +20,13 @@ const { handleValidation, rules } = require('../middleware/validation');
 router.post('/', authenticate, requireCustomer, rules.createTransportRequest, handleValidation, catchAsync(transportController.createTransportRequest));
 
 /**
+ * @route POST /api/transport/request
+ * @desc Create transport request (Android app compatibility)
+ * @access Private (Customer)
+ */
+router.post('/request', authenticate, requireCustomer, rules.createTransportRequest, handleValidation, catchAsync(transportController.createTransportRequest));
+
+/**
  * @route GET /api/transport
  * @desc Get user's transport requests
  * @access Private (Customer)

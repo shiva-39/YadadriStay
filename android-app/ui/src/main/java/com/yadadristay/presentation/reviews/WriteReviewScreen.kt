@@ -33,6 +33,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -62,10 +63,19 @@ import kotlin.math.roundToInt
 @Composable
 fun WriteReviewScreen(
     bookingId: String,
-    viewModel: WriteReviewViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
+    viewModel: WriteReviewViewModel = hiltViewModel(),
     onNavigate: (NavigationRoute) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    androidx.compose.runtime.LaunchedEffect(bookingId) {
+        viewModel.loadBooking(bookingId)
+    }
+
+    val backDispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    androidx.compose.runtime.LaunchedEffect(uiState.submitted) {
+        if (uiState.submitted) backDispatcher?.onBackPressed()
+    }
 
     LoadingOverlay(isLoading = uiState.isLoading && uiState.booking == null) {
         LazyColumn(
@@ -77,13 +87,7 @@ fun WriteReviewScreen(
                 TopAppBar(
                     modifier = Modifier.fillMaxWidth(),
                     navigationIcon = {
-                        IconButton(onClick = { /* Navigate back */ }) {
-                            Icon(
-                                imageVector = Icons.Filled.ArrowBack,
-                                contentDescription = "Back",
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
+                        com.yadadristay.presentation.components.BackButton()
                     },
                     title = {
                         Text(
@@ -194,7 +198,7 @@ fun WriteReviewContent(
             )
 
             YadadriTextField(
-                label = str(LocalContext.current, Str.share_app), // your_review
+                label = "Your review",
                 value = reviewTextInput,
                 onValueChange = { reviewTextInput = it; onReviewTextChange(it) },
                 placeholder = str(LocalContext.current, Str.share_experience),

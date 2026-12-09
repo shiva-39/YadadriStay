@@ -41,6 +41,20 @@ router.get('/:id', authenticate, catchAsync(paymentController.getPaymentById));
  */
 router.get('/booking/:bookingId', authenticate, catchAsync(paymentController.getPaymentByBooking));
 
+/**
+ * @route GET /api/payments/booking/:bookingId/options
+ * @desc Get payment options for a booking
+ * @access Private (Customer)
+ */
+router.get('/booking/:bookingId/options', authenticate, catchAsync(paymentController.getPaymentOptions));
+
+/**
+ * @route POST /api/payments/:id/verify
+ * @desc Verify or reject payment (Android app compatibility)
+ * @access Private (Super Admin)
+ */
+router.post('/:id/verify', authenticate, requireSuperAdmin, rules.verifyPayment, handleValidation, catchAsync(paymentController.verifyPayment));
+
 // Admin routes
 router.use('/admin', authenticate, requireSuperAdmin);
 

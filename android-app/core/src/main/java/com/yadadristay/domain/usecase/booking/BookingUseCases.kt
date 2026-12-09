@@ -3,6 +3,7 @@ package com.yadadristay.domain.usecase.booking
 import com.yadadristay.domain.model.BookingDetail
 import com.yadadristay.domain.model.BookingForReview
 import com.yadadristay.domain.model.BookingSummary
+import com.yadadristay.domain.model.PaymentOptions
 import com.yadadristay.domain.repository.BookingRepository
 import com.yadadristay.domain.repository.CreateBookingRequest
 import com.yadadristay.domain.repository.PaginatedResult
@@ -126,15 +127,7 @@ class GetPaymentOptionsUseCase @Inject constructor(
     private val paymentRepository: PaymentRepository
 ) {
     operator suspend fun invoke(bookingId: String): Result<PaymentOptions> {
-        return Result.success(PaymentOptions(
-            totalAmount = 0,
-            upiApps = listOf(
-                UpiApp("GPay", "🇮🇳"),
-                UpiApp("PhonePe", "📱"),
-                UpiApp("Paytm", "💰"),
-                UpiApp("BHIM", "🏛️")
-            )
-        ))
+        return paymentRepository.getPaymentOptions(bookingId)
     }
 }
 
@@ -143,15 +136,19 @@ class InitiatePaymentUseCase @Inject constructor(
 ) {
     operator suspend fun invoke(
         bookingId: String,
-        paymentMethod: PaymentMethod
+        paymentMethod: PaymentMethod,
+        amount: Double,
+        upiId: String? = null,
+        transactionId: String? = null,
+        screenshot: String? = null
     ): Result<PaymentResponse> {
         val request = PaymentRequest(
             bookingId = bookingId,
-            amount = 0.0,
+            amount = amount,
             paymentMethod = paymentMethod.name,
-            upiId = null,
-            transactionId = null,
-            screenshot = null
+            upiId = upiId,
+            transactionId = transactionId,
+            screenshot = screenshot
         )
         return paymentRepository.createPayment(request)
     }
@@ -204,16 +201,6 @@ data class GuestDetail(
     val email: String = "",
     val phone: String = "",
     val idProof: String = ""
-)
-
-data class UpiApp(
-    val name: String,
-    val icon: String
-)
-
-data class PaymentOptions(
-    val totalAmount: Int,
-    val upiApps: List<UpiApp> = emptyList()
 )
 
 enum class PaymentMethod {

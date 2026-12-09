@@ -12,6 +12,13 @@ const { requireSuperAdmin, requireLodgeOwner } = require('../middleware/authoriz
 const { catchAsync } = require('../middleware/errorHandler');
 
 /**
+ * @route GET /api/reports/daily
+ * @desc Get daily report (Android app compatibility)
+ * @access Private (Super Admin)
+ */
+router.get('/daily', authenticate, requireSuperAdmin, catchAsync(reportController.getDailyReport));
+
+/**
  * @route GET /api/reports/owner/bookings
  * @desc Get booking reports for owner
  * @access Private (Lodge Owner)

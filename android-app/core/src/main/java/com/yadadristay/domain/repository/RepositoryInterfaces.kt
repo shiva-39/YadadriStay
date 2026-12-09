@@ -12,6 +12,10 @@ import com.yadadristay.domain.model.UserProfile
 import com.yadadristay.domain.model.AppConfig
 import com.yadadristay.domain.model.TransportRequestResponse
 import com.yadadristay.domain.model.TransportRequest
+import com.yadadristay.domain.model.TransportRequestUiModel
+import com.yadadristay.domain.model.ReviewSummary
+import com.yadadristay.domain.model.AvailableRoom
+import com.yadadristay.domain.model.PaymentOptions
 import com.yadadristay.domain.util.Result
 import kotlinx.coroutines.flow.Flow
 
@@ -44,6 +48,7 @@ interface LodgeRepository {
     suspend fun getRoomCategories(lodgeId: String): Result<List<RoomCategoryDetail>>
     suspend fun checkAvailability(lodgeId: String, roomCategoryId: String, checkIn: String, checkOut: String, rooms: Int): Result<AvailabilityInfo>
     suspend fun getCalendarInventory(lodgeId: String, roomCategoryId: String, startDate: String, endDate: String): Result<List<CalendarDayInfo>>
+    suspend fun getAvailableRooms(lodgeId: String, roomCategoryId: String, checkIn: String, checkOut: String): Result<List<AvailableRoom>>
 }
 
 data class PaginatedResult<T>(val items: List<T>, val total: Int, val page: Int, val totalPages: Int, val hasMore: Boolean)
@@ -72,6 +77,7 @@ interface PaymentRepository {
     suspend fun verifyPayment(paymentId: String, screenshot: String?, transactionId: String?): Result<PaymentInfo>
     suspend fun getPaymentDetail(paymentId: String): Result<PaymentInfo>
     suspend fun uploadPaymentScreenshot(paymentId: String, imagePath: String): Result<String>
+    suspend fun getPaymentOptions(bookingId: String): Result<PaymentOptions>
 }
 
 data class PaymentRequest(
@@ -83,6 +89,7 @@ data class PaymentResponse(val paymentId: String, val status: String, val messag
 
 interface ProfileRepository {
     suspend fun updateProfile(request: UpdateProfileRequest): Result<UserProfile>
+    suspend fun changePassword(currentPassword: String, newPassword: String): Result<Unit>
     suspend fun getFavorites(): Result<List<LodgeSummary>>
     suspend fun toggleFavorite(lodgeId: String): Result<Boolean>
     fun observeProfile(): Flow<UserProfile?>
@@ -109,6 +116,7 @@ interface SettingsRepository {
 interface ReviewRepository {
     suspend fun getLodgeReviews(lodgeId: String, page: Int): Result<PaginatedResult<Review>>
     suspend fun createReview(request: CreateReviewRequest): Result<Review>
+    suspend fun getReviewSummary(lodgeId: String): Result<ReviewSummary>
 }
 
 data class CreateReviewRequest(val bookingId: String, val rating: Int, val comment: String, val images: List<String> = emptyList())
@@ -127,4 +135,6 @@ data class Notification(
 
 interface TransportRepository {
     suspend fun createTransportRequest(request: TransportRequest): Result<TransportRequestResponse>
+    suspend fun getTransportRequests(): Result<List<TransportRequestUiModel>>
+    suspend fun cancelTransportRequest(requestId: String): Result<Unit>
 }

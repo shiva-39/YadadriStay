@@ -76,10 +76,33 @@ import androidx.compose.material.icons.filled.Favorite
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun HomeScreen(
-    viewModel: HomeViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
+    viewModel: HomeViewModel = androidx.hilt.navigation.compose.hiltViewModel(),
     onNavigate: (NavigationRoute) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    if (uiState.datePickerFor != null) {
+        HomeDatePickerDialog(
+            initialDate = if (uiState.datePickerFor == true) uiState.checkInDate else uiState.checkOutDate,
+            onDismiss = { viewModel.dismissDatePicker() },
+            onConfirm = { date ->
+                if (uiState.datePickerFor == true) viewModel.setCheckInDate(date)
+                else viewModel.setCheckOutDate(date)
+                viewModel.dismissDatePicker()
+            }
+        )
+    }
+
+    if (uiState.guestPickerVisible) {
+        GuestCountDialog(
+            initialGuests = uiState.guests,
+            onDismiss = { viewModel.dismissGuestPicker() },
+            onConfirm = { count ->
+                viewModel.setGuests(count)
+                viewModel.dismissGuestPicker()
+            }
+        )
+    }
 
     LoadingOverlay(isLoading = uiState.isLoading && uiState.lodges.isEmpty()) {
         LazyColumn(
@@ -142,6 +165,37 @@ fun HomeScreen(
                 )
             }
 
+            uiState.errorMessage?.let { message ->
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Couldn't load lodges",
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                            Text(
+                                text = message,
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            YadadriButton(
+                                text = "Retry",
+                                onClick = { viewModel.refresh() },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+            }
+
             // Quick Filters
             if (uiState.categories.isNotEmpty()) {
                 item {
@@ -193,6 +247,76 @@ fun HomeScreen(
             }
         }
     }
+}
+
+/** "2026-12-08" -> "8 Dec" so the compact date tiles don't truncate. */
+private fun shortDate(iso: String?): String {
+    if (iso.isNullOrBlank()) return "Select date"
+    val parts = iso.split("-")
+    if (parts.size != 3) return iso
+    val month = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+        .getOrNull((parts[1].toIntOrNull() ?: 0) - 1) ?: return iso
+    return "${parts[2].trimStart('0')} $month"
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HomeDatePickerDialog(
+    initialDate: String?,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    val format = remember { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US) }
+    val initialMillis = remember(initialDate) {
+        runCatching { format.parse(initialDate ?: "")?.time }.getOrNull()
+    }
+    val state = androidx.compose.material3.rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+
+    androidx.compose.material3.DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    state.selectedDateMillis?.let { onConfirm(format.format(java.util.Date(it))) }
+                }
+            ) { Text("OK") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    ) {
+        androidx.compose.material3.DatePicker(state = state)
+    }
+}
+
+@Composable
+private fun GuestCountDialog(
+    initialGuests: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (Int) -> Unit
+) {
+    var count by remember { mutableStateOf(initialGuests.coerceAtLeast(1)) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(str(LocalContext.current, Str.guests)) },
+        text = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                androidx.compose.material3.OutlinedButton(onClick = { if (count > 1) count-- }) { Text("-") }
+                Text("$count", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                androidx.compose.material3.OutlinedButton(onClick = { if (count < 20) count++ }) { Text("+") }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(count) }) { Text("OK") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
 }
 
 @Composable
@@ -263,24 +387,24 @@ fun SearchBar(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 DateField(
-                    label = str(LocalContext.current, 0x7F0F0058),
-                    value = checkInDate ?: str(LocalContext.current, 0x7F0F0058),
+                    label = str(LocalContext.current, Str.check_in),
+                    value = shortDate(checkInDate),
                     onClick = onCheckInClick,
                     icon = Icons.Filled.CalendarMonth,
-                    modifier = Modifier.fillMaxWidth(0.4f)
+                    modifier = Modifier.weight(1f)
                 )
                 DateField(
-                    label = str(LocalContext.current, 0x7F0F0059),
-                    value = checkOutDate ?: str(LocalContext.current, 0x7F0F0059),
+                    label = str(LocalContext.current, Str.check_out),
+                    value = shortDate(checkOutDate),
                     onClick = onCheckOutClick,
                     icon = Icons.Filled.CalendarMonth,
-                    modifier = Modifier.fillMaxWidth(0.4f)
+                    modifier = Modifier.weight(1f)
                 )
                 GuestField(
                     value = guests,
                     onClick = onGuestsClick,
                     icon = Icons.Filled.Person,
-                    modifier = Modifier.fillMaxWidth(0.2f)
+                    modifier = Modifier.weight(0.8f)
                 )
             }
 
@@ -301,45 +425,43 @@ fun DateField(
     value: String,
     onClick: () -> Unit,
     icon: ImageVector,
-    modifier: Modifier = Modifier.fillMaxWidth()
+    modifier: Modifier = Modifier
 ) {
-    Text(
-        text = label,
-        fontSize = 12.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(start = 4.dp, bottom = 4.dp)
-    )
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+    Column(modifier = modifier) {
+        Text(
+            text = label,
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(12.dp))
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.CenterStart
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp).padding(end = 8.dp)
+                    modifier = Modifier.size(16.dp)
                 )
                 Text(
                     text = value,
-                    fontSize = 14.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    modifier = Modifier.padding(start = 6.dp)
                 )
             }
-            Icon(
-                imageVector = Icons.Filled.KeyboardArrowDown,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 }
@@ -349,45 +471,43 @@ fun GuestField(
     value: Int,
     onClick: () -> Unit,
     icon: ImageVector,
-    modifier: Modifier = Modifier.width(80.dp)
+    modifier: Modifier = Modifier
 ) {
-    Text(
-        text = str(LocalContext.current, Str.guests),
-        fontSize = 12.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(start = 4.dp, bottom = 4.dp)
-    )
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+    Column(modifier = modifier) {
+        Text(
+            text = str(LocalContext.current, Str.guests),
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(12.dp))
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.CenterStart
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp).padding(end = 8.dp)
+                    modifier = Modifier.size(16.dp)
                 )
                 Text(
-                    text = "$value ${str(LocalContext.current, Str.guests)}",
-                    fontSize = 14.sp,
+                    text = "$value",
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    modifier = Modifier.padding(start = 6.dp)
                 )
             }
-            Icon(
-                imageVector = Icons.Filled.KeyboardArrowDown,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 }
@@ -436,7 +556,8 @@ fun CategoryGrid(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(horizontal = 0.dp),
-        modifier = modifier
+        // A horizontal lazy grid inside a scrolling parent needs a bounded height.
+        modifier = modifier.height(180.dp)
     ) {
         items(categories.size) { index ->
             CategoryCard(category = categories[index])
@@ -527,16 +648,24 @@ fun LodgeCard(
                     .height(180.dp),
                 contentAlignment = Alignment.TopEnd
             ) {
-                // Placeholder for Coil image loading
                 Box(
                     modifier = Modifier.fillMaxSize()
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                 ) {
-                    Text(
-                        text = "🏨",
-                        fontSize = 48.sp,
-                        modifier = Modifier.padding(16.dp)
-                    )
+                    if (lodge.imageUrl.isNotBlank()) {
+                        coil.compose.AsyncImage(
+                            model = lodge.imageUrl,
+                            contentDescription = lodge.name,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Text(
+                            text = "🏨",
+                            fontSize = 48.sp,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
                 }
 
                 // Favorite button
@@ -596,7 +725,8 @@ fun LodgeCard(
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp)
                     )
                     Text(
                         text = "₹${lodge.pricePerNight}/night",

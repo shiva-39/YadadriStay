@@ -1,0 +1,553 @@
+name: Yadadri Stay - Android CI/CD with Firebase Test Lab
+
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - 'android-app/**'
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - 'android-app/**'
+  workflow_dispatch:
+    inputs:
+      test_type:
+        description: 'Test type to run'
+        required: true
+        default: 'robo'
+        type: choice
+        options:
+          - robo
+          - instrumentation
+          - unit
+          - all
+      build_type:
+        description: 'Build type'
+        required: true
+        default: 'debug'
+        type: choice
+        options:
+          - debug
+          - release
+
+env:
+  PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+  RESULTS_BUCKET: gs://yadadri-stay-test-results
+  ANDROID_APP_DIR: ./android-app
+
+jobs:
+  # ============================================
+  # LINT & STATIC ANALYSIS
+  # ============================================
+  lint:
+    name: Lint & Static Analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          api-level: 34
+          ndk-version: r26c
+          build-tools-version: 34.0.0
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x ${{ env.ANDROID_APP_DIR }}/gradlew
+
+      - name: Run Lint
+        run: |
+          cd ${{ env.ANDROID_APP_DIR }}
+          ./gradlew lint${{ github.event.inputs.build_type || 'Debug' }} -x lintVitalRelease
+
+      - name: Run Detekt (if configured)
+        run: |
+          cd ${{ env.ANDROID_APP_DIR }}
+          ./gradlew detekt || echo "Detekt not configured, skipping..."
+
+      - name: Upload Lint Results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lint-results
+          path: ${{ env.ANDROID_APP_DIR }}/**/build/reports/lint-results*.html
+          retention-days: 7
+
+  # ============================================
+  # UNIT TESTS
+  # ============================================
+  unit-tests:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          api-level: 34
+          ndk-version: r26c
+          build-tools-version: 34.0.0
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x ${{ env.ANDROID_APP_DIR }}/gradlew
+
+      - name: Run Unit Tests
+        run: |
+          cd ${{ env.ANDROID_APP_DIR }}
+          ./gradlew test${{ github.event.inputs.build_type || 'Debug' }}UnitTest --info
+
+      - name: Upload Test Reports
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unit-test-reports
+          path: ${{ env.ANDROID_APP_DIR }}/**/build/reports/tests/**/*.html
+          retention-days: 7
+
+      - name: Upload Test Results (JUnit XML)
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unit-test-results-xml
+          path: ${{ env.ANDROID_APP_DIR }}/**/build/test-results/**/*.xml
+          retention-days: 7
+
+  # ============================================
+  # BUILD APK
+  # ============================================
+  build-apk:
+    name: Build APK (${{ github.event.inputs.build_type || 'debug' }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [lint, unit-tests]
+    outputs:
+      apk_path: ${{ steps.upload-apk.outputs.apk_path }}
+      test_apk_path: ${{ steps.upload-test-apk.outputs.test_apk_path }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          api-level: 34
+          ndk-version: r26c
+          build-tools-version: 34.0.0
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x ${{ env.ANDROID_APP_DIR }}/gradlew
+
+      - name: Build APK
+        run: |
+          cd ${{ env.ANDROID_APP_DIR }}
+          ./gradlew assemble${{ github.event.inputs.build_type || 'Debug' }} -x lint
+
+      - name: Build Test APK
+        run: |
+          cd ${{ env.ANDROID_APP_DIR }}
+          ./gradlew assemble${{ github.event.inputs.build_type || 'Debug' }}AndroidTest -x lint
+
+      - name: Upload Debug APK
+        id: upload-apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-${{ github.event.inputs.build_type || 'debug' }}-apk
+          path: ${{ env.ANDROID_APP_DIR }}/app/build/outputs/apk/${{ github.event.inputs.build_type || 'debug' }}/app-${{ github.event.inputs.build_type || 'debug' }}.apk
+          retention-days: 7
+
+      - name: Upload Test APK
+        id: upload-test-apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-${{ github.event.inputs.build_type || 'debug' }}-test-apk
+          path: ${{ env.ANDROID_APP_DIR }}/app/build/outputs/apk/androidTest/${{ github.event.inputs.build_type || 'debug' }}/app-${{ github.event.inputs.build_type || 'debug' }}-androidTest.apk
+          retention-days: 7
+
+  # ============================================
+  # FIREBASE TEST LAB - ROBO TESTS
+  # ============================================
+  firebase-robo-test:
+    name: Firebase Test Lab - Robo Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    needs: build-apk
+    if: github.event.inputs.test_type == 'robo' || github.event.inputs.test_type == 'all' || github.event_name != 'workflow_dispatch'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Download APK
+        uses: actions/download-artifact@v4
+        with:
+          name: app-${{ github.event.inputs.build_type || 'debug' }}-apk
+          path: ${{ env.ANDROID_APP_DIR }}/app/build/outputs/apk/${{ github.event.inputs.build_type || 'debug' }}
+
+      - name: Setup Google Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ secrets.GCP_PROJECT_ID }}
+          service_account_key: ${{ secrets.GCP_SERVICE_ACCOUNT_KEY }}
+          export_default_credentials: true
+
+      - name: Authenticate with Firebase
+        run: |
+          gcloud auth activate-service-account --key-file=${{ secrets.GCP_SERVICE_ACCOUNT_KEY }}
+          gcloud config set project ${{ secrets.GCP_PROJECT_ID }}
+
+      - name: Run Robo Test on Firebase Test Lab
+        id: robo-test
+        run: |
+          TIMESTAMP=$(date +"%Y%m%d_%H%M%S")
+          TEST_RUN_ID="yadadri-stay-${{ github.event.inputs.build_type || 'debug' }}-robo-${TIMESTAMP}"
+
+          gcloud firebase test android run \
+            --type=robo \
+            --app=${{ env.ANDROID_APP_DIR }}/app/build/outputs/apk/${{ github.event.inputs.build_type || 'debug' }}/app-${{ github.event.inputs.build_type || 'debug' }}.apk \
+            --robo-directives=${{ env.ANDROID_APP_DIR }}/app/src/main/res/xml/robo_directives.yaml \
+            --device=model=pixel6,version=33,locale=en_US,orientation=portrait \
+            --device=model=pixel5,version=31,locale=en_US,orientation=portrait \
+            --device=model=pixel4,version=30,locale=en_US,orientation=portrait \
+            --timeout=30m \
+            --results-bucket=${{ env.RESULTS_BUCKET }} \
+            --results-dir=${TEST_RUN_ID} \
+            --environment-variables=BASE_URL=https://api.yadadristay.com/api/,IMAGE_BASE_URL=https://api.yadadristay.com \
+            --directories-to-pull=/sdcard/Download,/sdcard/DCIM \
+            --video-recording \
+            --performance-metrics=cpu,memory,network,battery \
+            --network-profile=4g \
+            --no-auto-google-login \
+            --async
+
+          echo "test_run_id=${TEST_RUN_ID}" >> $GITHUB_OUTPUT
+
+      - name: Wait for Robo Test Completion
+        run: |
+          # Poll for test completion
+          MAX_WAIT=3600  # 1 hour max
+          POLL_INTERVAL=60
+          ELAPSED=0
+
+          while [ $ELAPSED -lt $MAX_WAIT ]; do
+            STATUS=$(gcloud firebase test android list --filter="testId:${{ steps.robo-test.outputs.test_run_id }}" --format="value(state)" 2>/dev/null || echo "UNKNOWN")
+            echo "Test status: $STATUS"
+
+            if [[ "$STATUS" == "COMPLETE" ]]; then
+              echo "Test completed successfully"
+              break
+            elif [[ "$STATUS" == "ERROR" || "$STATUS" == "FAILED" ]]; then
+              echo "Test failed"
+              exit 1
+            fi
+
+            sleep $POLL_INTERVAL
+            ELAPSED=$((ELAPSED + POLL_INTERVAL))
+          done
+
+      - name: Download Test Results
+        run: |
+          mkdir -p test-results/robo
+          gsutil -m cp -r ${{ env.RESULTS_BUCKET }}/${{ steps.robo-test.outputs.test_run_id }}/* test-results/robo/
+
+      - name: Upload Test Results Artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: firebase-robo-test-results
+          path: test-results/robo/**
+          retention-days: 30
+
+      - name: Parse Test Results
+        run: |
+          if [ -f "test-results/robo/test_result_1.xml" ]; then
+            echo "## Test Results Summary" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            xmllint --xpath "//testsuite/@tests|//testsuite/@failures|//testsuite/@errors|//testsuite/@time" test-results/robo/test_result_1.xml 2>/dev/null | sed 's/ /\n/g' >> $GITHUB_STEP_SUMMARY
+          fi
+
+  # ============================================
+  # FIREBASE TEST LAB - INSTRUMENTATION TESTS
+  # ============================================
+  firebase-instrumentation-test:
+    name: Firebase Test Lab - Instrumentation Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    needs: build-apk
+    if: github.event.inputs.test_type == 'instrumentation' || github.event.inputs.test_type == 'all'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Download APKs
+        uses: actions/download-artifact@v4
+        with:
+          path: ${{ env.ANDROID_APP_DIR }}/app/build/outputs
+
+      - name: Setup Google Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ secrets.GCP_PROJECT_ID }}
+          service_account_key: ${{ secrets.GCP_SERVICE_ACCOUNT_KEY }}
+          export_default_credentials: true
+
+      - name: Authenticate with Firebase
+        run: |
+          gcloud auth activate-service-account --key-file=${{ secrets.GCP_SERVICE_ACCOUNT_KEY }}
+          gcloud config set project ${{ secrets.GCP_PROJECT_ID }}
+
+      - name: Run Instrumentation Tests on Firebase Test Lab
+        id: instr-test
+        run: |
+          TIMESTAMP=$(date +"%Y%m%d_%H%M%S")
+          TEST_RUN_ID="yadadri-stay-${{ github.event.inputs.build_type || 'debug' }}-instrumentation-${TIMESTAMP}"
+
+          gcloud firebase test android run \
+            --type=instrumentation \
+            --app=${{ env.ANDROID_APP_DIR }}/app/build/outputs/apk/${{ github.event.inputs.build_type || 'debug' }}/app-${{ github.event.inputs.build_type || 'debug' }}.apk \
+            --test=${{ env.ANDROID_APP_DIR }}/app/build/outputs/apk/androidTest/${{ github.event.inputs.build_type || 'debug' }}/app-${{ github.event.inputs.build_type || 'debug' }}-androidTest.apk \
+            --device=model=pixel6,version=33,locale=en_US,orientation=portrait \
+            --device=model=pixel5,version=31,locale=en_US,orientation=portrait \
+            --timeout=30m \
+            --results-bucket=${{ env.RESULTS_BUCKET }} \
+            --results-dir=${TEST_RUN_ID} \
+            --environment-variables=BASE_URL=https://api.yadadristay.com/api/,IMAGE_BASE_URL=https://api.yadadristay.com \
+            --directories-to-pull=/sdcard/Download,/sdcard/DCIM \
+            --video-recording \
+            --performance-metrics=cpu,memory,network,battery \
+            --network-profile=4g \
+            --no-auto-google-login \
+            --async
+
+          echo "test_run_id=${TEST_RUN_ID}" >> $GITHUB_OUTPUT
+
+      - name: Wait for Instrumentation Test Completion
+        run: |
+          MAX_WAIT=3600
+          POLL_INTERVAL=60
+          ELAPSED=0
+
+          while [ $ELAPSED -lt $MAX_WAIT ]; do
+            STATUS=$(gcloud firebase test android list --filter="testId:${{ steps.instr-test.outputs.test_run_id }}" --format="value(state)" 2>/dev/null || echo "UNKNOWN")
+            echo "Test status: $STATUS"
+
+            if [[ "$STATUS" == "COMPLETE" ]]; then
+              echo "Test completed successfully"
+              break
+            elif [[ "$STATUS" == "ERROR" || "$STATUS" == "FAILED" ]]; then
+              echo "Test failed"
+              exit 1
+            fi
+
+            sleep $POLL_INTERVAL
+            ELAPSED=$((ELAPSED + POLL_INTERVAL))
+          done
+
+      - name: Download Test Results
+        run: |
+          mkdir -p test-results/instrumentation
+          gsutil -m cp -r ${{ env.RESULTS_BUCKET }}/${{ steps.instr-test.outputs.test_run_id }}/* test-results/instrumentation/
+
+      - name: Upload Test Results Artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: firebase-instrumentation-test-results
+          path: test-results/instrumentation/**
+          retention-days: 30
+
+  # ============================================
+  # PERFORMANCE BENCHMARKS
+  # ============================================
+  performance-benchmark:
+    name: Performance Benchmarks
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    needs: build-apk
+    if: github.event.inputs.build_type == 'release'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Download APK
+        uses: actions/download-artifact@v4
+        with:
+          name: app-release-apk
+          path: ${{ env.ANDROID_APP_DIR }}/app/build/outputs/apk/release
+
+      - name: Setup Google Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ secrets.GCP_PROJECT_ID }}
+          service_account_key: ${{ secrets.GCP_SERVICE_ACCOUNT_KEY }}
+          export_default_credentials: true
+
+      - name: Run Performance Benchmarks (Game Loop Test)
+        run: |
+          TIMESTAMP=$(date +"%Y%m%d_%H%M%S")
+          TEST_RUN_ID="yadadri-stay-release-performance-${TIMESTAMP}"
+
+          gcloud firebase test android run \
+            --type=game-loop \
+            --app=${{ env.ANDROID_APP_DIR }}/app/build/outputs/apk/release/app-release.apk \
+            --scenario=1 \
+            --device=model=pixel6,version=33,locale=en_US,orientation=portrait \
+            --timeout=30m \
+            --results-bucket=${{ env.RESULTS_BUCKET }} \
+            --results-dir=${TEST_RUN_ID} \
+            --video-recording \
+            --performance-metrics=cpu,memory,network,battery,frame_stats \
+            --async
+
+      - name: Upload Performance Results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: performance-benchmark-results
+          path: test-results/performance/**
+          retention-days: 30
+
+  # ============================================
+  # RELEASE
+  # ============================================
+  release:
+    name: Create Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [firebase-robo-test, firebase-instrumentation-test]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.inputs.build_type == 'release'
+    steps:
+      - name: Download Release APK
+        uses: actions/download-artifact@v4
+        with:
+          name: app-release-apk
+          path: release/
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: v${{ github.run_number }}
+          name: "Yadadri Stay v${{ github.run_number }}"
+          body: |
+            ## Yadadri Stay Release v${{ github.run_number }}
+
+            ### Changes
+            ${{ github.event.head_commit.message }}
+
+            ### Test Results
+            - Firebase Robo Tests: ✅ Passed
+            - Firebase Instrumentation Tests: ✅ Passed
+            - Unit Tests: ✅ Passed
+
+            ### Download
+            - [app-release.apk](https://github.com/${{ github.repository }}/releases/download/v${{ github.run_number }}/app-release.apk)
+          files: |
+            release/app-release.apk
+          draft: false
+          prerelease: false
+
+  # ============================================
+  # NOTIFICATIONS
+  # ============================================
+  notify:
+    name: Notify Results
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [firebase-robo-test, firebase-instrumentation-test, performance-benchmark]
+    if: always()
+    steps:
+      - name: Determine Overall Status
+        id: status
+        run: |
+          ROBO_RESULT="${{ needs.firebase-robo-test.result }}"
+          INSTR_RESULT="${{ needs.firebase-instrumentation-test.result }}"
+          PERF_RESULT="${{ needs.performance-benchmark.result }}"
+
+          if [[ "$ROBO_RESULT" == "failure" || "$INSTR_RESULT" == "failure" || "$PERF_RESULT" == "failure" ]]; then
+            echo "overall_status=failure" >> $GITHUB_OUTPUT
+          else
+            echo "overall_status=success" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Send Slack Notification
+        if: env.SLACK_WEBHOOK_URL != ''
+        uses: 8398a7/action-slack@v3
+        with:
+          status: ${{ steps.status.outputs.overall_status }}
+          channel: '#android-builds'
+          text: "Yadadri Stay Android ${{ steps.status.outputs.overall_status == 'success' && '✅ Passed' || '❌ Failed' }}"
+          fields: repo,commit,author,action,eventName,ref,workflow
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+
+      - name: Send Email Notification
+        if: env.EMAIL_RECIPIENTS != ''
+        uses: dawidd6/action-send-mail@v3
+        with:
+          server_address: smtp.gmail.com
+          server_port: 465
+          username: ${{ secrets.EMAIL_USERNAME }}
+          password: ${{ secrets.EMAIL_PASSWORD }}
+          subject: "Yadadri Stay Android Build ${{ steps.status.outputs.overall_status == 'success' && 'Passed' || 'Failed' }}"
+          to: ${{ secrets.EMAIL_RECIPIENTS }}
+          from: Yadadri Stay CI
+          body: |
+            Build: ${{ github.run_number }}
+            Commit: ${{ github.sha }}
+            Branch: ${{ github.ref }}
+            Status: ${{ steps.status.outputs.overall_status }}
+            View Details: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

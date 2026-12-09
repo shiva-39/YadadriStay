@@ -310,10 +310,14 @@ const rules = {
   // Payment
   submitPayment: [
     body('bookingId').isMongoId().withMessage('Invalid booking ID'),
-    body('upi.transactionRef')
+    body('transactionId')
+      .optional({ nullable: true })
       .trim()
-      .notEmpty()
-      .withMessage('Transaction reference is required')
+      .isLength({ min: 10, max: 50 })
+      .withMessage('Invalid transaction reference'),
+    body('upi.transactionRef')
+      .optional({ nullable: true })
+      .trim()
       .isLength({ min: 10, max: 50 })
       .withMessage('Invalid transaction reference'),
     body('upi.transactionDate')
@@ -438,6 +442,11 @@ const rules = {
       .isLength({ min: 5, max: 500 })
       .withMessage('Destination must be between 5 and 500 characters'),
     body('preferredDateTime')
+      .optional()
+      .isISO8601()
+      .withMessage('Invalid date/time format'),
+    body('travelTime')
+      .optional()
       .isISO8601()
       .withMessage('Invalid date/time format'),
     body('contactPhone')

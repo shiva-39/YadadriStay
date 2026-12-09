@@ -22,8 +22,19 @@ class RoomSelectionViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(RoomSelectionUiState())
     val uiState: StateFlow<RoomSelectionUiState> = _uiState
 
+    /** Lodge currently being browsed, needed when the dates change later on. */
+    private var lodgeId: String = ""
+
     fun loadRoomCategory(lodgeId: String, roomCategoryId: String) {
-        _uiState.value = _uiState.value.copy(isLoading = true)
+        this.lodgeId = lodgeId
+        val current = _uiState.value
+        // Availability is date based, so start from a sensible default stay
+        // (tomorrow for one night) instead of leaving the screen empty.
+        _uiState.value = current.copy(
+            isLoading = true,
+            checkInDate = current.checkInDate ?: defaultDate(1),
+            checkOutDate = current.checkOutDate ?: defaultDate(2)
+        )
 
         viewModelScope.launch {
             val categoryResult = getRoomCategoryDetailUseCase(lodgeId, roomCategoryId)
@@ -70,9 +81,16 @@ class RoomSelectionViewModel @Inject constructor(
     fun updateDates(checkIn: String, checkOut: String) {
         _uiState.value = _uiState.value.copy(checkInDate = checkIn, checkOutDate = checkOut)
         val state = _uiState.value
-        if (state.roomCategory != null) {
-            loadAvailableRooms("", state.roomCategory!!.id)
+        val categoryId = state.roomCategory?.id
+        if (categoryId != null && lodgeId.isNotBlank()) {
+            _uiState.value = _uiState.value.copy(selectedRooms = emptyList())
+            loadAvailableRooms(lodgeId, categoryId)
         }
+    }
+
+    private fun defaultDate(offsetDays: Int): String {
+        val format = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        return format.format(java.util.Date(System.currentTimeMillis() + offsetDays * 86_400_000L))
     }
 
     fun toggleRoomSelection(room: RoomUiModel) {

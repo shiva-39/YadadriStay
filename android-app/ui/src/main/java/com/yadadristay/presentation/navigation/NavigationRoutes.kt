@@ -36,11 +36,10 @@ sealed class NavigationRoute(val route: String) {
     object Settings : NavigationRoute("settings")
     object EditProfile : NavigationRoute("edit-profile")
     object ChangePassword : NavigationRoute("change-password")
-    object LanguageSettings : NavigationRoute("language-settings")
-    object NotificationSettings : NavigationRoute("notification-settings")
 
     // Transport
     object Transport : NavigationRoute("transport")
+    object TransportBook : NavigationRoute("transport-book")
     data class TransportDetail(val requestId: String) : NavigationRoute("transport-detail/$requestId")
 
     // Reviews

@@ -8,13 +8,17 @@ import com.yadadristay.domain.model.BookingStatus
 import com.yadadristay.domain.model.PaymentInfo
 import com.yadadristay.domain.model.Review
 import com.yadadristay.domain.model.TransportRequest
-import com.yadadristay.domain.util.Result
 import com.yadadristay.domain.model.TransportRequestResponse
+import com.yadadristay.domain.model.AvailableRoom
+import com.yadadristay.domain.model.PaymentOptions
+import com.yadadristay.domain.model.UpiApp
+import com.yadadristay.domain.model.ReviewSummary
 import com.yadadristay.domain.repository.AuthRepository
 import com.yadadristay.domain.repository.AuthState
 import com.yadadristay.domain.repository.AvailabilityInfo
 import com.yadadristay.domain.repository.BookingRepository
 import com.yadadristay.domain.repository.CalendarDayInfo
+import com.yadadristay.domain.util.Result
 import com.yadadristay.domain.repository.CreateBookingRequest
 import com.yadadristay.domain.repository.CreateReviewRequest
 import com.yadadristay.domain.repository.LodgeRepository
@@ -49,6 +53,33 @@ import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.Response
 import java.io.File
+
+/**
+ * Reads the human readable error out of a failed API response so the UI can show
+ * the real reason (validation messages, conflicts, ...) instead of a null message.
+ */
+private fun readErrorMessage(response: Response<*>): String {
+    val raw = try {
+        response.errorBody()?.string()
+    } catch (e: Exception) {
+        null
+    }
+    if (!raw.isNullOrBlank()) {
+        try {
+            val obj = org.json.JSONObject(raw)
+            val errors = obj.optJSONObject("details")?.optJSONArray("errors")
+            if (errors != null && errors.length() > 0) {
+                val message = errors.getJSONObject(0).optString("message")
+                if (message.isNotBlank()) return message
+            }
+            val message = obj.optString("message")
+            if (message.isNotBlank()) return message
+        } catch (ignored: Exception) {
+            // Fall through to the generic message below.
+        }
+    }
+    return "Request failed (${response.code()})"
+}
 
 @Singleton
 class AuthRepositoryImpl @Inject constructor(
@@ -156,7 +187,7 @@ class LodgeRepositoryImpl @Inject constructor(
     override suspend fun searchLodges(filters: SearchFilters): Result<PaginatedResult<LodgeSummary>> {
         return try {
             val response = apiClient.apiService.searchLodges(
-                checkInDate = filters.checkIn, checkOutDate = filters.checkOut, adults = filters.guests,
+                checkInDate = filters.checkIn.ifBlank { null }, checkOutDate = filters.checkOut.ifBlank { null }, adults = filters.guests,
                 children = 0, rooms = filters.rooms, query = filters.query, city = filters.city,
                 minPrice = filters.minPrice, maxPrice = filters.maxPrice,
                 minRating = filters.minRating, amenities = filters.amenities,
@@ -166,9 +197,10 @@ class LodgeRepositoryImpl @Inject constructor(
             if (response.isSuccessful && response.body()?.success == true) {
                 val data = response.body()!!.data!!
                 val items = data.lodges.map { LodgeSummary.fromApi(it) }
-                Result.success(PaginatedResult(items, data.total, data.page, data.totalPages, data.page < data.totalPages))
+                val pageInfo = data.pagination
+                Result.success(PaginatedResult(items, pageInfo.total, pageInfo.page, pageInfo.pages, pageInfo.page < pageInfo.pages))
             } else {
-                val error = response.body()?.message ?: "Search failed"
+                val error = readErrorMessage(response)
                 Result.error(Exception(error))
             }
         } catch (e: Exception) {
@@ -180,7 +212,8 @@ class LodgeRepositoryImpl @Inject constructor(
         return try {
             val response = apiClient.apiService.getLodgeDetail(lodgeId, checkIn, checkOut)
             if (response.isSuccessful && response.body()?.success == true) {
-                val lodge = response.body()!!.data!!
+                val lodge = response.body()!!.data?.lodge
+                    ?: return Result.error(Exception("Lodge not found"))
                 Result.success(LodgeDetail.fromApi(lodge))
             } else {
                 val error = response.body()?.message ?: "Failed to load lodge details"
@@ -195,7 +228,7 @@ class LodgeRepositoryImpl @Inject constructor(
         return try {
             val response = apiClient.apiService.getFeaturedLodges(limit)
             if (response.isSuccessful && response.body()?.success == true) {
-                Result.success(response.body()!!.data!!.map { LodgeSummary.fromApi(it) })
+                Result.success(response.body()!!.data?.lodges.orEmpty().map { LodgeSummary.fromApi(it) })
             } else {
                 Result.error(Exception(response.body()?.message ?: "Failed to load featured lodges"))
             }
@@ -208,7 +241,7 @@ class LodgeRepositoryImpl @Inject constructor(
         return try {
             val response = apiClient.apiService.getNearbyLodges(lat, lng, radiusKm, 10)
             if (response.isSuccessful && response.body()?.success == true) {
-                Result.success(response.body()!!.data!!.map { LodgeSummary.fromApi(it) })
+                Result.success(response.body()!!.data?.lodges.orEmpty().map { LodgeSummary.fromApi(it) })
             } else {
                 Result.error(Exception(response.body()?.message ?: "Failed to load nearby lodges"))
             }
@@ -221,7 +254,8 @@ class LodgeRepositoryImpl @Inject constructor(
         return try {
             val response = apiClient.apiService.getRoomCategories(lodgeId)
             if (response.isSuccessful && response.body()?.success == true) {
-                Result.success(response.body()!!.data!!.map { RoomCategoryDetail.fromApi(it) })
+                val categories = response.body()!!.data?.categories ?: emptyList()
+                Result.success(categories.map { RoomCategoryDetail.fromApi(it) })
             } else {
                 Result.error(Exception(response.body()?.message ?: "Failed to load room categories"))
             }
@@ -235,7 +269,7 @@ class LodgeRepositoryImpl @Inject constructor(
             val response = apiClient.apiService.checkAvailability(lodgeId, roomCategoryId, checkIn, checkOut, rooms)
             if (response.isSuccessful && response.body()?.success == true) {
                 val data = response.body()!!.data!!
-                Result.success(AvailabilityInfo(data.available, data.availableRooms, data.totalRooms, data.pricePerNight, data.totalPrice))
+                Result.success(AvailabilityInfo(data.isBookable, data.availableRooms, data.totalRooms, data.pricePerNight, data.totalPrice))
             } else {
                 Result.error(Exception(response.body()?.message ?: "Availability check failed"))
             }
@@ -254,6 +288,34 @@ class LodgeRepositoryImpl @Inject constructor(
                 Result.success(items)
             } else {
                 Result.error(Exception(response.body()?.message ?: "Failed to load calendar"))
+            }
+        } catch (e: Exception) {
+            Result.error(e)
+        }
+    }
+
+    /**
+     * The API keeps availability as a date-wise room count per category (there is no
+     * per-room-number endpoint), so the free units reported for the selected dates are
+     * surfaced as the selectable slots.
+     */
+    override suspend fun getAvailableRooms(lodgeId: String, roomCategoryId: String, checkIn: String, checkOut: String): Result<List<AvailableRoom>> {
+        return try {
+            val response = apiClient.apiService.checkAvailability(lodgeId, roomCategoryId, checkIn, checkOut, 1)
+            if (response.isSuccessful && response.body()?.success == true) {
+                val available = response.body()?.data?.availableRooms ?: 0
+                val items = (1..available).map { index ->
+                    AvailableRoom(
+                        id = "$roomCategoryId-$index",
+                        number = index.toString(),
+                        floorDescription = "",
+                        isAvailable = true,
+                        features = emptyList()
+                    )
+                }
+                Result.success(items)
+            } else {
+                Result.error(Exception(readErrorMessage(response)))
             }
         } catch (e: Exception) {
             Result.error(e)
@@ -281,11 +343,11 @@ class BookingRepositoryImpl @Inject constructor(
             )
             val response = apiClient.apiService.createBooking(authHeader, apiRequest)
             if (response.isSuccessful && response.body()?.success == true) {
-                val booking = BookingDetail.fromApi(response.body()!!.data!!)
-                Result.success(booking)
+                val booking = response.body()!!.data?.booking
+                    ?: return Result.error(Exception("Booking could not be created"))
+                Result.success(BookingDetail.fromApi(booking))
             } else {
-                val error = response.body()?.message ?: "Booking failed"
-                Result.error(Exception(error))
+                Result.error(Exception(readErrorMessage(response)))
             }
         } catch (e: Exception) {
             Result.error(e)
@@ -297,8 +359,9 @@ class BookingRepositoryImpl @Inject constructor(
             val response = apiClient.apiService.getMyBookings(authHeader, status?.value, page, 20)
             if (response.isSuccessful && response.body()?.success == true) {
                 val data = response.body()!!.data!!
-                val items = data.items.map { BookingDetail.fromApi(it) }
-                val result = PaginatedResult(items, data.total, data.page, data.totalPages, data.page < data.totalPages)
+                val items = data.bookings.map { BookingDetail.fromApi(it) }
+                val pageInfo = data.pagination
+                val result = PaginatedResult(items, pageInfo.total, pageInfo.page, pageInfo.pages, pageInfo.page < pageInfo.pages)
                 if (page == 1) _bookings.value = result
                 Result.success(result)
             } else {
@@ -313,9 +376,11 @@ class BookingRepositoryImpl @Inject constructor(
         return try {
             val response = apiClient.apiService.getBookingDetail(authHeader, bookingId)
             if (response.isSuccessful && response.body()?.success == true) {
-                Result.success(BookingDetail.fromApi(response.body()!!.data!!))
+                val booking = response.body()!!.data?.booking
+                    ?: return Result.error(Exception("Booking not found"))
+                Result.success(BookingDetail.fromApi(booking))
             } else {
-                Result.error(Exception(response.body()?.message ?: "Failed to load booking details"))
+                Result.error(Exception(readErrorMessage(response)))
             }
         } catch (e: Exception) {
             Result.error(e)
@@ -326,9 +391,11 @@ class BookingRepositoryImpl @Inject constructor(
         return try {
             val response = apiClient.apiService.cancelBooking(authHeader, bookingId, CancelBookingRequest(reason))
             if (response.isSuccessful && response.body()?.success == true) {
-                Result.success(BookingDetail.fromApi(response.body()!!.data!!))
+                val booking = response.body()!!.data?.booking
+                    ?: return Result.error(Exception("Booking not found"))
+                Result.success(BookingDetail.fromApi(booking))
             } else {
-                Result.error(Exception(response.body()?.message ?: "Cancellation failed"))
+                Result.error(Exception(readErrorMessage(response)))
             }
         } catch (e: Exception) {
             Result.error(e)
@@ -339,9 +406,11 @@ class BookingRepositoryImpl @Inject constructor(
         return try {
             val response = apiClient.apiService.rebookBooking(authHeader, bookingId)
             if (response.isSuccessful && response.body()?.success == true) {
-                Result.success(BookingDetail.fromApi(response.body()!!.data!!))
+                val booking = response.body()!!.data?.booking
+                    ?: return Result.error(Exception("Booking not found"))
+                Result.success(BookingDetail.fromApi(booking))
             } else {
-                Result.error(Exception(response.body()?.message ?: "Rebooking failed"))
+                Result.error(Exception(readErrorMessage(response)))
             }
         } catch (e: Exception) {
             Result.error(e)
@@ -362,29 +431,77 @@ class PaymentRepositoryImpl @Inject constructor(
 
     override suspend fun createPayment(request: PaymentRequest): Result<PaymentResponse> {
         return try {
-            val apiRequest = com.yadadristay.data.model.PaymentRequest(
-                request.bookingId, request.amount, request.paymentMethod,
-                request.upiId, request.transactionId, request.screenshot
-            )
-            val response = apiClient.apiService.createPayment(authHeader, apiRequest)
-            if (response.isSuccessful && response.body()?.success == true) {
-                val data = response.body()!!.data!!
-                Result.success(PaymentResponse(data.paymentId, data.status, data.message))
+            val screenshotPath = request.screenshot
+            if (screenshotPath.isNullOrBlank()) {
+                return Result.error(Exception("Please attach the payment screenshot"))
+            }
+            val file = File(screenshotPath)
+            if (!file.exists() || file.length() == 0L) {
+                return Result.error(Exception("The selected screenshot could not be read"))
+            }
+            if (request.upiId.isNullOrBlank()) {
+                return Result.error(Exception("Please enter the UPI ID you paid from"))
+            }
+
+            val mediaType = if (file.extension.equals("png", ignoreCase = true)) {
+                "image/png".toMediaTypeOrNull()
             } else {
-                Result.error(Exception(response.body()?.message ?: "Payment initiation failed"))
+                "image/jpeg".toMediaTypeOrNull()
+            }
+            val screenshotPart = MultipartBody.Part.createFormData(
+                "screenshot", file.name, file.asRequestBody(mediaType)
+            )
+            val textType = "text/plain".toMediaTypeOrNull()!!
+            val upiJson = org.json.JSONObject().apply {
+                put("vpa", request.upiId)
+                put("transactionRef", request.transactionId ?: "")
+            }.toString()
+
+            val response = apiClient.apiService.submitPayment(
+                authHeader = authHeader,
+                bookingId = request.bookingId.toRequestBody(textType),
+                transactionId = request.transactionId?.takeIf { it.isNotBlank() }?.toRequestBody(textType),
+                upi = upiJson.toRequestBody(textType),
+                screenshot = screenshotPart
+            )
+            if (response.isSuccessful && response.body()?.success == true) {
+                val payment = response.body()!!.data?.payment
+                Result.success(
+                    PaymentResponse(
+                        paymentId = payment?.paymentId ?: "",
+                        status = payment?.status ?: "pending_verification",
+                        message = response.body()?.message ?: "Payment submitted"
+                    )
+                )
+            } else {
+                Result.error(Exception(readErrorMessage(response)))
             }
         } catch (e: Exception) {
             Result.error(e)
         }
     }
 
+    private fun PaymentDetail.toDomainPayment(): PaymentInfo = PaymentInfo(
+        paymentId = paymentId.ifBlank { id },
+        amount = amount,
+        paymentMethod = "upi",
+        status = status,
+        transactionId = upi?.transactionRef,
+        upiId = upi?.vpa,
+        screenshot = screenshot?.url,
+        paidAt = paidAt,
+        verifiedAt = verifiedAt
+    )
+
     override suspend fun verifyPayment(paymentId: String, screenshot: String?, transactionId: String?): Result<PaymentInfo> {
         return try {
             val response = apiClient.apiService.verifyPayment(authHeader, paymentId, VerifyPaymentRequest(screenshot, transactionId))
             if (response.isSuccessful && response.body()?.success == true) {
-                Result.success(PaymentInfo.fromApi(response.body()!!.data!!))
+                val payment = response.body()!!.data?.payment
+                    ?: return Result.error(Exception("Payment not found"))
+                Result.success(payment.toDomainPayment())
             } else {
-                Result.error(Exception(response.body()?.message ?: "Verification failed"))
+                Result.error(Exception(readErrorMessage(response)))
             }
         } catch (e: Exception) {
             Result.error(e)
@@ -395,9 +512,11 @@ class PaymentRepositoryImpl @Inject constructor(
         return try {
             val response = apiClient.apiService.getPaymentDetail(authHeader, paymentId)
             if (response.isSuccessful && response.body()?.success == true) {
-                Result.success(PaymentInfo.fromApi(response.body()!!.data!!))
+                val payment = response.body()!!.data?.payment
+                    ?: return Result.error(Exception("Payment not found"))
+                Result.success(payment.toDomainPayment())
             } else {
-                Result.error(Exception(response.body()?.message ?: "Failed to load payment"))
+                Result.error(Exception(readErrorMessage(response)))
             }
         } catch (e: Exception) {
             Result.error(e)
@@ -410,14 +529,32 @@ class PaymentRepositoryImpl @Inject constructor(
             val mediaType = "image/*".toMediaTypeOrNull()!!
             val requestFile = file.asRequestBody(mediaType)
             val part = MultipartBody.Part.createFormData("image", file.name, requestFile)
-            val typeMediaType = "text/plain".toMediaTypeOrNull()!!
-            val typePart = "payment_screenshot".toRequestBody(typeMediaType)
 
-            val response = apiClient.apiService.uploadImage(authHeader, part, typePart)
+            val response = apiClient.apiService.uploadImage(authHeader, part)
             if (response.isSuccessful && response.body()?.success == true) {
-                Result.success(response.body()!!.data!!.url)
+                Result.success(response.body()!!.data?.url ?: "")
             } else {
-                Result.error(Exception(response.body()?.message ?: "Upload failed"))
+                Result.error(Exception(readErrorMessage(response)))
+            }
+        } catch (e: Exception) {
+            Result.error(e)
+        }
+    }
+
+    override suspend fun getPaymentOptions(bookingId: String): Result<PaymentOptions> {
+        return try {
+            val response = apiClient.apiService.getPaymentOptions(authHeader, bookingId)
+            if (response.isSuccessful && response.body()?.success == true) {
+                val data = response.body()!!.data!!
+                Result.success(PaymentOptions(
+                    totalAmount = data.totalAmount,
+                    advanceAmount = data.advanceAmount,
+                    upiId = data.upiId,
+                    qrCodeUrl = data.qrCodeUrl,
+                    upiApps = data.upiApps.map { UpiApp(it.name, it.icon) }
+                ))
+            } else {
+                Result.error(Exception(response.body()?.message ?: "Failed to load payment options"))
             }
         } catch (e: Exception) {
             Result.error(e)
@@ -441,9 +578,11 @@ class ProfileRepositoryImpl @Inject constructor(
             val apiRequest = com.yadadristay.data.model.UpdateProfileRequest(request.fullName, request.email, request.avatar)
             val response = apiClient.apiService.updateProfile(authHeader, apiRequest)
             if (response.isSuccessful && response.body()?.success == true) {
-                val user = UserProfile.fromApi(response.body()!!.data!!)
+                val apiUser = response.body()!!.data?.user
+                    ?: return Result.error(Exception("Profile not returned"))
+                val user = UserProfile.fromApi(apiUser)
                 _profile.value = user
-                tokenManager.updateUser(response.body()!!.data!!)
+                tokenManager.updateUser(apiUser)
                 Result.success(user)
             } else {
                 Result.error(Exception(response.body()?.message ?: "Profile update failed"))
@@ -457,7 +596,8 @@ class ProfileRepositoryImpl @Inject constructor(
         return try {
             val response = apiClient.apiService.getFavorites(authHeader)
             if (response.isSuccessful && response.body()?.success == true) {
-                Result.success(response.body()!!.data!!.map { LodgeSummary.fromApi(it) })
+                val favorites = response.body()!!.data?.favorites ?: emptyList()
+                Result.success(favorites.map { LodgeSummary.fromApi(it) })
             } else {
                 Result.error(Exception(response.body()?.message ?: "Failed to load favorites"))
             }
@@ -466,11 +606,27 @@ class ProfileRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun changePassword(currentPassword: String, newPassword: String): Result<Unit> {
+        return try {
+            val response = apiClient.apiService.changePassword(
+                authHeader,
+                ChangePasswordRequest(currentPassword, newPassword)
+            )
+            if (response.isSuccessful && response.body()?.success == true) {
+                Result.success(Unit)
+            } else {
+                Result.error(Exception(response.body()?.message ?: "Could not change password"))
+            }
+        } catch (e: Exception) {
+            Result.error(e)
+        }
+    }
+
     override suspend fun toggleFavorite(lodgeId: String): Result<Boolean> {
         return try {
-            val response = apiClient.apiService.toggleFavorite(authHeader, lodgeId)
+                            val response = apiClient.apiService.toggleFavorite(authHeader, lodgeId)
             if (response.isSuccessful && response.body()?.success == true) {
-                Result.success(true)
+                Result.success(response.body()?.data?.isFavorite ?: false)
             } else {
                 Result.error(Exception(response.body()?.message ?: "Failed to toggle favorite"))
             }
@@ -494,7 +650,9 @@ class SettingsRepositoryImpl @Inject constructor(
         return try {
             val response = apiClient.apiService.getPublicSettings()
             if (response.isSuccessful && response.body()?.success == true) {
-                Result.success(AppConfig.fromApi(response.body()!!.data!!))
+                val settings = response.body()!!.data
+                    ?: return Result.error(Exception("Settings unavailable"))
+                Result.success(AppConfig.fromApi(settings))
             } else {
                 Result.error(Exception(response.body()?.message ?: "Failed to load settings"))
             }
@@ -531,8 +689,9 @@ class ReviewRepositoryImpl @Inject constructor(
             val response = apiClient.apiService.getLodgeReviews(lodgeId, page, 10)
             if (response.isSuccessful && response.body()?.success == true) {
                 val data = response.body()!!.data!!
-                val items = data.items.map { toDomainReview(it) }
-                Result.success(PaginatedResult(items, data.total, data.page, data.totalPages, data.page < data.totalPages))
+                val items = data.reviews.map { toDomainReview(it) }
+                val pageInfo = data.pagination
+                Result.success(PaginatedResult(items, pageInfo.total, pageInfo.page, pageInfo.pages, pageInfo.page < pageInfo.pages))
             } else {
                 Result.error(Exception(response.body()?.message ?: "Failed to load reviews"))
             }
@@ -546,9 +705,35 @@ class ReviewRepositoryImpl @Inject constructor(
             val apiRequest = com.yadadristay.data.model.CreateReviewRequest(request.bookingId, request.rating, request.comment, request.images)
             val response = apiClient.apiService.createReview(authHeader, apiRequest)
             if (response.isSuccessful && response.body()?.success == true) {
-                Result.success(toDomainReview(response.body()!!.data!!))
+                val review = response.body()!!.data?.review
+                    ?: return Result.error(Exception("Review was not saved"))
+                Result.success(toDomainReview(review))
             } else {
                 Result.error(Exception(response.body()?.message ?: "Review submission failed"))
+            }
+        } catch (e: Exception) {
+            Result.error(e)
+        }
+    }
+
+    override suspend fun getReviewSummary(lodgeId: String): Result<ReviewSummary> {
+        return try {
+            val response = apiClient.apiService.getLodgeReviewStats(lodgeId)
+            if (response.isSuccessful && response.body()?.success == true) {
+                val stats = response.body()!!.data?.stats
+                    ?: return Result.error(Exception("Review statistics unavailable"))
+                Result.success(
+                    ReviewSummary(
+                        overallRating = stats.averageRating.toFloat(),
+                        totalReviews = stats.totalReviews,
+                        ratingBreakdown = stats.ratingDistribution.mapValues { it.value.toFloat() }
+                            .mapKeys { (key, _) -> key.toIntOrNull() ?: 0 },
+                        categoryRatings = stats.detailedAverages.mapValues { it.value.toFloat() },
+                        averageDetailedRatings = stats.detailedAverages.mapValues { it.value.toFloat() }
+                    )
+                )
+            } else {
+                Result.error(Exception(response.body()?.message ?: "Failed to load review stats"))
             }
         } catch (e: Exception) {
             Result.error(e)
@@ -558,13 +743,13 @@ class ReviewRepositoryImpl @Inject constructor(
     private fun toDomainReview(r: com.yadadristay.data.model.Review): Review {
         return Review(
             id = r.id,
-            bookingId = r.bookingId,
+            bookingId = r.bookingId ?: "",
             customerId = r.customerId,
             customerName = r.customerName,
             rating = r.rating,
             comment = r.comment,
-            images = r.images,
-            createdAt = r.createdAt
+            images = r.imageUrls,
+            createdAt = r.createdAt.take(10)
         )
     }
 }
@@ -585,9 +770,10 @@ class NotificationRepositoryImpl @Inject constructor(
             val response = apiClient.apiService.getNotifications(authHeader, unreadOnly, page, 20)
             if (response.isSuccessful && response.body()?.success == true) {
                 val data = response.body()!!.data!!
-                val items = data.items.map { toDomainNotification(it) }
-                if (page == 1 && unreadOnly) _unreadCount.value = items.count { !it.isRead }
-                Result.success(PaginatedResult(items, data.total, data.page, data.totalPages, data.page < data.totalPages))
+                val items = data.notifications.map { toDomainNotification(it) }
+                _unreadCount.value = data.unreadCount
+                val pageInfo = data.pagination
+                Result.success(PaginatedResult(items, pageInfo.total, pageInfo.page, pageInfo.pages, pageInfo.page < pageInfo.pages))
             } else {
                 Result.error(Exception(response.body()?.message ?: "Failed to load notifications"))
             }
@@ -631,8 +817,8 @@ class NotificationRepositoryImpl @Inject constructor(
             title = n.title,
             message = n.message,
             type = n.type,
-            isRead = n.isRead,
-            data = n.data,
+            isRead = n.read,
+            data = emptyMap(),
             createdAt = n.createdAt
         )
     }
@@ -660,13 +846,68 @@ class TransportRepositoryImpl @Inject constructor(
             )
             val response = apiClient.apiService.createTransportRequest(authHeader, apiRequest)
             if (response.isSuccessful && response.body()?.success == true) {
-                val data = response.body()!!.data!!
-                Result.success(TransportRequestResponse(data.requestId, data.status, data.message, data.estimatedCallbackTime))
+                val created = response.body()!!.data?.request
+                    ?: return Result.error(Exception("Transport request was not created"))
+                Result.success(
+                    TransportRequestResponse(
+                        requestId = created.requestId.ifBlank { created.id },
+                        status = created.status.ifBlank { "pending" },
+                        message = response.body()?.message ?: "Transport request submitted",
+                        estimatedCallbackTime = ""
+                    )
+                )
             } else {
                 Result.error(Exception(response.body()?.message ?: "Failed to submit transport request"))
             }
         } catch (e: Exception) {
             Result.error(e)
         }
+    }
+
+    override suspend fun getTransportRequests(): Result<List<TransportRequestUiModel>> {
+        return try {
+            val response = apiClient.apiService.getTransportRequests(authHeader, 1, 20)
+            if (response.isSuccessful && response.body()?.success == true) {
+                val data = response.body()!!.data
+                val items = data?.requests?.map { toTransportUiModel(it) } ?: emptyList()
+                Result.success(items)
+            } else {
+                Result.error(Exception(response.body()?.message ?: "Failed to load transport requests"))
+            }
+        } catch (e: Exception) {
+            Result.error(e)
+        }
+    }
+
+    override suspend fun cancelTransportRequest(requestId: String): Result<Unit> {
+        return try {
+            val response = apiClient.apiService.cancelTransportRequest(authHeader, requestId)
+            if (response.isSuccessful && response.body()?.success == true) {
+                Result.success(Unit)
+            } else {
+                Result.error(Exception(response.body()?.message ?: "Failed to cancel transport request"))
+            }
+        } catch (e: Exception) {
+            Result.error(e)
+        }
+    }
+
+    private fun toTransportUiModel(t: com.yadadristay.data.model.TransportRequest): TransportRequestUiModel {
+        return TransportRequestUiModel(
+            id = t.id,
+            vehicleType = VehicleType.fromString(t.vehicleType),
+            route = "${t.pickupLocation} → ${t.destination}",
+            pickupLocation = t.pickupLocation,
+            dropoffLocation = t.destination,
+            pickupTime = t.preferredDateTime ?: t.travelTime,
+            dropoffTime = "",
+            duration = "",
+            distance = "",
+            fare = 0,
+            status = TransportStatus.fromString(t.status),
+            driverName = null,
+            driverPhone = null,
+            vehicleNumber = null
+        )
     }
 }

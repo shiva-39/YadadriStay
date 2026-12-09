@@ -24,10 +24,13 @@ const submitPayment = async (req, res) => {
   console.log('  Content-Type:', req.headers['content-type']);
 
   const customer = req.user;
-  const { bookingId, upi } = req.body;
+  const { bookingId, upi, transactionId } = req.body;
 
   // Parse upi if it's a JSON string (from multipart/form-data)
-  const parsedUpi = typeof upi === 'string' ? JSON.parse(upi) : upi;
+  const parsedUpi = typeof upi === 'string' ? JSON.parse(upi) : (upi || {});
+
+  // Support both formats: transactionId at root level (Android app) or upi.transactionRef (web)
+  const transactionRef = transactionId || parsedUpi.transactionRef;
 
   if (!req.file) {
     throw new BadRequestError('Payment screenshot is required');
@@ -55,7 +58,7 @@ const submitPayment = async (req, res) => {
   }
 
   // Check for duplicate transaction reference
-  const isDuplicate = await Payment.isDuplicateTransactionRef(parsedUpi.transactionRef);
+  const isDuplicate = await Payment.isDuplicateTransactionRef(transactionRef);
   if (isDuplicate) {
     throw new ConflictError('Transaction reference already used');
   }
@@ -86,7 +89,7 @@ const submitPayment = async (req, res) => {
       };
       payment.upi = {
         vpa: parsedUpi.vpa || (await require('../models/AdminSettings').getSection('upi')).vpa,
-        transactionRef: parsedUpi.transactionRef,
+        transactionRef: transactionRef,
         transactionDate: parsedUpi.transactionDate ? new Date(parsedUpi.transactionDate) : new Date(),
         payerName: parsedUpi.payerName,
         payerVPA: parsedUpi.payerVPA,
@@ -106,7 +109,7 @@ const submitPayment = async (req, res) => {
       amount: booking.pricing.advanceAmount,
       upi: {
         vpa: parsedUpi.vpa || (await require('../models/AdminSettings').getSection('upi')).vpa,
-        transactionRef: parsedUpi.transactionRef,
+        transactionRef: transactionRef,
         transactionDate: parsedUpi.transactionDate ? new Date(parsedUpi.transactionDate) : new Date(),
         payerName: parsedUpi.payerName,
         payerVPA: parsedUpi.payerVPA,
@@ -133,7 +136,7 @@ const submitPayment = async (req, res) => {
   await payment.submitEvidence(
     screenshotUrl,
     screenshotPublicId,
-    parsedUpi.transactionRef,
+    transactionRef,
     {
       transactionDate: parsedUpi.transactionDate ? new Date(parsedUpi.transactionDate) : new Date(),
       payerName: parsedUpi.payerName,
@@ -430,11 +433,64 @@ const getPaymentStats = async (req, res) => {
   });
 };
 
+/**
+ * Get payment options for a booking
+ */
+const getPaymentOptions = async (req, res) => {
+  const { bookingId } = req.params;
+
+  const booking = await Booking.findById(bookingId);
+  if (!booking) {
+    throw new NotFoundError('Booking not found');
+  }
+
+  // Check access
+  const user = req.user;
+  if (user.role === 'customer' && booking.customer.toString() !== user._id.toString()) {
+    throw new ForbiddenError('Access denied');
+  }
+  if (user.role === 'lodge_owner') {
+    const lodge = await require('../models/Lodge').findById(booking.lodge);
+    if (lodge.owner.toString() !== user._id.toString()) {
+      throw new ForbiddenError('Access denied');
+    }
+  }
+
+  if (!booking.payment) {
+    throw new NotFoundError('No payment found for this booking');
+  }
+
+  const payment = await Payment.findById(booking.payment)
+    .populate('booking', 'bookingId checkInDate checkOutDate status')
+    .populate('lodge', 'name')
+    .populate('verification.verifiedBy', 'fullName');
+
+  // Get UPI settings
+  const upiSettings = await require('../models/AdminSettings').getSection('upi');
+
+  res.json({
+    success: true,
+    data: {
+      totalAmount: payment.amount,
+      advanceAmount: booking.pricing?.advanceAmount || 0,
+      upiId: upiSettings.vpa,
+      qrCodeUrl: upiSettings.qrCodeUrl,
+      upiApps: [
+        { name: "GPay", icon: "🇮🇳" },
+        { name: "PhonePe", icon: "📱" },
+        { name: "Paytm", icon: "💰" },
+        { name: "BHIM", icon: "🏛️" }
+      ]
+    },
+  });
+};
+
 module.exports = {
   submitPayment,
   getMyPayments,
   getPaymentById,
   getPaymentByBooking,
+  getPaymentOptions,
   getPendingVerifications,
   verifyPayment,
   getPaymentStats,

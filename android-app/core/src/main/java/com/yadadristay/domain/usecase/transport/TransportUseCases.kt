@@ -9,14 +9,19 @@ import com.yadadristay.domain.repository.TransportRepository
 import com.yadadristay.domain.util.Result
 import javax.inject.Inject
 
+class CreateTransportRequestUseCase @Inject constructor(
+    private val transportRepository: TransportRepository
+) {
+    operator suspend fun invoke(request: TransportRequest): Result<TransportRequestResponse> {
+        return transportRepository.createTransportRequest(request)
+    }
+}
+
 class GetTransportRequestsUseCase @Inject constructor(
     private val transportRepository: TransportRepository
 ) {
     operator suspend fun invoke(): Result<List<TransportRequestUiModel>> {
-        // The repository only has createTransportRequest, not getTransportRequests
-        // Would need API endpoint to fetch user's transport requests
-        // For now, return empty list
-        return Result.success(emptyList())
+        return transportRepository.getTransportRequests()
     }
 }
 
@@ -24,7 +29,6 @@ class CancelTransportRequestUseCase @Inject constructor(
     private val transportRepository: TransportRepository
 ) {
     operator suspend fun invoke(requestId: String): Result<Unit> {
-        // Would need API endpoint to cancel transport request
-        return Result.error(Exception("Cancel transport request not implemented"))
+        return transportRepository.cancelTransportRequest(requestId)
     }
 }

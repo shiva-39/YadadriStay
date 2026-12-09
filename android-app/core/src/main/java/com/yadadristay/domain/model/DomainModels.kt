@@ -27,8 +27,8 @@ data class LodgeSummary(
     companion object {
         fun fromApi(lodge: Lodge): LodgeSummary {
             val activeCategories = lodge.roomCategories.filter { it.isActive }
-            val minPrice = activeCategories.minByOrNull { it.basePrice }?.basePrice ?: lodge.pricing.basePrice
-            val maxPrice = activeCategories.maxByOrNull { it.basePrice }?.basePrice ?: lodge.pricing.basePrice
+            val minPrice = activeCategories.minOfOrNull { it.effectiveBasePrice } ?: lodge.effectiveMinPrice
+            val maxPrice = activeCategories.maxOfOrNull { it.effectiveBasePrice } ?: lodge.effectiveMinPrice
             val availableRooms = lodge.roomCategories.sumOf { it.totalRooms }
             return LodgeSummary(
                 id = lodge.id, name = lodge.name, shortDescription = lodge.shortDescription,
@@ -50,7 +50,7 @@ data class LodgeDetail(
     companion object {
         fun fromApi(lodge: Lodge): LodgeDetail = LodgeDetail(
             id = lodge.id, name = lodge.name, description = lodge.description,
-            address = Address.fromApi(lodge.address), contact = Contact.fromApi(lodge.contact),
+            address = Address.fromApi(lodge.address), contact = Contact.fromApi(lodge.contact ?: com.yadadristay.data.model.Contact()),
             images = lodge.images.map { it.url }, facilities = lodge.facilities.availableFacilities,
             policies = Policies.fromApi(lodge.policies), pricing = Pricing.fromApi(lodge.pricing),
             roomCategories = lodge.roomCategories.filter { it.isActive },
@@ -66,7 +66,7 @@ data class Address(val street: String, val city: String, val state: String, val 
 }
 
 data class Contact(val phone: String, val alternatePhone: String?, val email: String?, val whatsappNumber: String?) {
-    companion object { fun fromApi(c: com.yadadristay.data.model.Contact): Contact = Contact(c.phone, c.alternatePhone, c.email, c.whatsappNumber) }
+    companion object { fun fromApi(c: com.yadadristay.data.model.Contact?): Contact = Contact(c?.phone.orEmpty(), c?.alternatePhone, c?.email, c?.whatsappNumber) }
 }
 
 data class Policies(val checkInTime: String, val checkOutTime: String, val cancellationPolicy: String,
@@ -83,7 +83,7 @@ data class RoomCategoryDetail(
     val totalRooms: Int, val availableRooms: Int, val amenities: List<String>, val images: List<String>,
     val bedType: String, val roomSize: Int?
 ) {
-    companion object { fun fromApi(r: RoomCategory, available: Int = 0): RoomCategoryDetail = RoomCategoryDetail(r.id, r.name, r.description, r.basePrice, r.maxOccupancy, r.totalRooms, available, r.effectiveAmenities, r.images.map { it.url }, r.bedType, r.roomSize) }
+    companion object { fun fromApi(r: RoomCategory, available: Int = 0): RoomCategoryDetail = RoomCategoryDetail(r.id, r.name, r.description, r.effectiveBasePrice, r.effectiveMaxOccupancy, r.totalRooms, available, r.effectiveAmenities, r.images.map { it.url }, r.bedType, r.roomSize) }
 }
 
 data class BookingDetail(
@@ -95,22 +95,29 @@ data class BookingDetail(
 ) {
     companion object {
         fun fromApi(b: Booking): BookingDetail = BookingDetail(
-            id = b.id, bookingNumber = b.bookingNumber, lodgeId = b.lodgeId, lodgeName = b.lodgeName ?: "",
-            lodgeAddress = b.lodgeAddress ?: "", roomCategoryId = b.roomCategoryId, roomCategoryName = b.roomCategoryName ?: "",
-            checkIn = b.checkIn, checkOut = b.checkOut, nights = b.nights, guests = b.guests, roomsBooked = b.roomsBooked,
+            id = b.apiId ?: b.id, bookingNumber = b.bookingNumber, lodgeId = b.lodgeId, lodgeName = b.lodgeName,
+            lodgeAddress = b.lodgeAddress, roomCategoryId = b.roomCategoryId, roomCategoryName = b.roomCategoryName,
+            checkIn = b.checkInDate.take(10), checkOut = b.checkOutDate.take(10), nights = b.nights,
+            guests = b.guestCount, roomsBooked = b.rooms,
             status = BookingStatus.fromString(b.status), pricing = BookingPricingDetail.fromApi(b.pricing),
             payment = b.payment?.let { PaymentInfo.fromApi(it) }, specialRequests = b.specialRequests,
-            createdAt = b.createdAt, confirmedAt = b.confirmedAt, cancelledAt = b.cancelledAt, cancellationReason = b.cancellationReason
+            createdAt = b.createdAt.take(10), confirmedAt = null, cancelledAt = b.cancellation?.cancelledAt,
+            cancellationReason = b.cancellationReason
         )
     }
 }
 
 enum class BookingStatus(val value: String) {
     PENDING("pending"),
+    PENDING_PAYMENT("pending_payment"),
+    PENDING_VERIFICATION("pending_verification"),
     CONFIRMED("confirmed"),
+    CHECKED_IN("checked_in"),
     COMPLETED("completed"),
     CANCELLED("cancelled"),
-    NO_SHOW("no_show");
+    REFUNDED("refunded"),
+    NO_SHOW("no_show"),
+    EXPIRED("expired");
 
     companion object {
         fun fromString(s: String): BookingStatus = values().firstOrNull { it.value == s } ?: PENDING
@@ -119,12 +126,34 @@ enum class BookingStatus(val value: String) {
 
 data class BookingPricingDetail(val basePrice: Double, val taxAmount: Double, val serviceChargeAmount: Double,
     val platformFeeAmount: Double, val advancePaid: Double, val totalAmount: Double, val balanceAmount: Double) {
-    companion object { fun fromApi(p: com.yadadristay.data.model.BookingPricing): BookingPricingDetail = BookingPricingDetail(p.basePrice, p.taxAmount, p.serviceChargeAmount, p.platformFeeAmount, p.advancePaid, p.totalAmount, p.balanceAmount) }
+    companion object {
+        fun fromApi(p: com.yadadristay.data.model.BookingPricing): BookingPricingDetail = BookingPricingDetail(
+            basePrice = if (p.totalRoomCharges > 0) p.totalRoomCharges else p.basePrice,
+            taxAmount = p.taxAmount,
+            serviceChargeAmount = p.serviceChargeAmount,
+            platformFeeAmount = 0.0,
+            advancePaid = p.advanceAmount,
+            totalAmount = p.totalAmount,
+            balanceAmount = p.remainingAmount
+        )
+    }
 }
 
 data class PaymentInfo(val paymentId: String?, val amount: Double, val paymentMethod: String, val status: String,
     val transactionId: String?, val upiId: String?, val screenshot: String?, val paidAt: String?, val verifiedAt: String?) {
-    companion object { fun fromApi(p: com.yadadristay.data.model.PaymentInfo): PaymentInfo = PaymentInfo(p.paymentId, p.amount, p.paymentMethod, p.status, p.transactionId, p.upiId, p.screenshot, p.paidAt, p.verifiedAt) }
+    companion object {
+        fun fromApi(p: com.yadadristay.data.model.PaymentInfo): PaymentInfo = PaymentInfo(
+            paymentId = p.paymentId,
+            amount = p.amount,
+            paymentMethod = p.method,
+            status = p.status,
+            transactionId = p.effectiveTransactionId,
+            upiId = p.upiId,
+            screenshot = p.screenshotUrl,
+            paidAt = p.paidAt,
+            verifiedAt = p.verifiedAt
+        )
+    }
 }
 
 data class UserProfile(
@@ -209,14 +238,23 @@ enum class TransportStatus(val displayName: String) {
     CONFIRMED("Confirmed"),
     IN_PROGRESS("In Progress"),
     COMPLETED("Completed"),
-    CANCELLED("Cancelled")
+    CANCELLED("Cancelled"),
+    ARRANGED("Arranged");
+
+    companion object {
+        fun fromString(s: String): TransportStatus = values().firstOrNull { it.displayName == s } ?: PENDING
+    }
 }
 
 enum class VehicleType(val displayName: String, val icon: String) {
     CAB("Cab", "🚗"),
     BUS("Bus", "🚌"),
     AUTO("Auto", "🛺"),
-    BIKE("Bike", "🏍️")
+    BIKE("Bike", "🏍️");
+
+    companion object {
+        fun fromString(s: String): VehicleType = values().firstOrNull { it.displayName == s } ?: CAB
+    }
 }
 
 data class AvailableRoom(
@@ -242,8 +280,25 @@ data class ReviewSummary(
     val overallRating: Float,
     val totalReviews: Int,
     val ratingBreakdown: Map<Int, Float>,
-    val categoryRatings: Map<String, Float>
+    val categoryRatings: Map<String, Float>,
+    val averageDetailedRatings: Map<String, Float> = emptyMap()
 )
+
+data class ReviewStats(
+    val averageRating: Float,
+    val totalReviews: Int,
+    val ratingDistribution: Map<Int, Int>,
+    val detailedAverages: Map<String, Float>,
+    val averageDetailedRatings: Map<String, Float> = emptyMap()
+) {
+    fun toReviewSummary(): ReviewSummary = ReviewSummary(
+        overallRating = averageRating,
+        totalReviews = totalReviews,
+        ratingBreakdown = ratingDistribution.mapValues { (_, v) -> v.toFloat() },
+        categoryRatings = detailedAverages,
+        averageDetailedRatings = averageDetailedRatings
+    )
+}
 
 data class BookingForReview(
     val id: String,
@@ -334,6 +389,9 @@ data class UpiApp(
 
 data class PaymentOptions(
     val totalAmount: Int,
+    val advanceAmount: Int = 0,
+    val upiId: String = "",
+    val qrCodeUrl: String = "",
     val upiApps: List<UpiApp> = emptyList()
 )
 
@@ -350,16 +408,3 @@ enum class PaymentMethod {
     WALLET
 }
 
-enum class Language(val displayName: String) {
-    ENGLISH("English"),
-    HINDI("हिंदी"),
-    TELUGU("తెలుగు"),
-    TAMIL("தமிழ்")
-}
-
-enum class FontSize(val displayName: String) {
-    SMALL("Small"),
-    MEDIUM("Medium"),
-    LARGE("Large"),
-    EXTRA_LARGE("Extra Large")
-}

@@ -1,0 +1,20 @@
+# Railway uploads from the repo root; none of this belongs in a backend build.
+node_modules/
+*/node_modules/
+**/node_modules/
+android-app/
+data/
+customer-web/dist/
+admin-web/dist/
+owner-web/dist/
+uploads/
+coverage/
+.git/
+*.mp4
+*.mp3
+*.png
+*.jpg
+*.jpeg
+*.webm
+*.log
+*.zip

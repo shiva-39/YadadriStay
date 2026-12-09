@@ -138,7 +138,6 @@ const transportRequestSchema = new mongoose.Schema(
 transportRequestSchema.index({ customer: 1, status: 1 });
 transportRequestSchema.index({ status: 1, preferredDateTime: 1 });
 transportRequestSchema.index({ assignedTo: 1, status: 1 });
-transportRequestSchema.index({ requestId: 1 });
 
 // Pre-save middleware
 transportRequestSchema.pre('save', function (next) {

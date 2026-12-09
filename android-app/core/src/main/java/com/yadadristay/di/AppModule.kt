@@ -35,8 +35,12 @@ object AppModule {
     @Singleton
     fun provideOkHttpClient(tokenManager: TokenManager, @ApplicationContext context: Context): OkHttpClient {
         val loggingInterceptor = okhttp3.logging.HttpLoggingInterceptor().apply {
-            // Use a constant or build type check instead of BuildConfig
-            level = okhttp3.logging.HttpLoggingInterceptor.Level.BODY
+            // Bodies in debug only: release logs must not contain tokens or personal data.
+            level = if (com.yadadristay.core.BuildConfig.DEBUG) {
+                okhttp3.logging.HttpLoggingInterceptor.Level.BODY
+            } else {
+                okhttp3.logging.HttpLoggingInterceptor.Level.NONE
+            }
         }
 
         // Auth Interceptor: Adds Bearer token to requests
@@ -114,7 +118,9 @@ object AppModule {
             .writeTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
             .addInterceptor(loggingInterceptor)
             .addInterceptor(authInterceptor)
-            .addInterceptor(tokenRefreshInterceptor)
+            // Network interceptor: it retries the request after closing the 401 response, and an
+            // application interceptor (logging, above) would then try to read that closed body.
+            .addNetworkInterceptor(tokenRefreshInterceptor)
             .addNetworkInterceptor(connectivityInterceptor)
             .retryOnConnectionFailure(true)
             .build()

@@ -42,9 +42,16 @@ router.post('/category/:categoryId/extend', authenticate, requireRoomCategoryOwn
 
 /**
  * @route GET /api/inventory/availability
- * @desc Check availability for booking (public/internal)
- * @access Private
+ * @desc Check availability for booking (public)
+ * @access Public
  */
-router.get('/availability', authenticate, catchAsync(inventoryController.checkAvailability));
+router.get('/availability', catchAsync(inventoryController.checkAvailability));
+
+/**
+ * @route GET /api/inventory/calendar
+ * @desc Get calendar inventory for room category (public)
+ * @access Public
+ */
+router.get('/calendar', catchAsync(inventoryController.getCalendarInventory));
 
 module.exports = router;

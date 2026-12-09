@@ -31,6 +31,10 @@ class HomeViewModel @Inject constructor(
         loadInitialData()
     }
 
+    fun refresh() {
+        loadInitialData()
+    }
+
     private fun loadInitialData() {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true)
@@ -47,7 +51,8 @@ class HomeViewModel @Inject constructor(
                 categories = when (categoriesResult) {
                     is Result.Success -> categoriesResult.data.map { toCategoryUiModel(it) }
                     else -> emptyList()
-                }
+                },
+                errorMessage = (lodgesResult as? Result.Error)?.exception?.message
             )
         }
     }
@@ -84,16 +89,33 @@ class HomeViewModel @Inject constructor(
     }
 
     fun showDatePicker(isCheckIn: Boolean) {
-        // TODO: Show date picker dialog
+        _uiState.value = _uiState.value.copy(datePickerFor = isCheckIn)
+    }
+
+    fun dismissDatePicker() {
+        _uiState.value = _uiState.value.copy(datePickerFor = null)
     }
 
     fun showGuestPicker() {
-        // TODO: Show guest picker dialog
+        _uiState.value = _uiState.value.copy(guestPickerVisible = true)
+    }
+
+    fun dismissGuestPicker() {
+        _uiState.value = _uiState.value.copy(guestPickerVisible = false)
     }
 
     fun setCheckInDate(date: String) {
-        _uiState.value = _uiState.value.copy(checkInDate = date)
+        val current = _uiState.value
+        // Keep a valid stay range: check-out must be after check-in
+        val checkOut = current.checkOutDate?.takeIf { it > date } ?: shiftDays(date, 1)
+        _uiState.value = current.copy(checkInDate = date, checkOutDate = checkOut)
     }
+
+    private fun shiftDays(date: String, days: Long): String? = runCatching {
+        val format = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        val parsed = format.parse(date) ?: return@runCatching null
+        format.format(java.util.Date(parsed.time + days * 86_400_000L))
+    }.getOrNull()
 
     fun setCheckOutDate(date: String) {
         _uiState.value = _uiState.value.copy(checkOutDate = date)
@@ -147,5 +169,8 @@ data class HomeUiState(
     val checkOutDate: String? = null,
     val guests: Int = 1,
     val isLoading: Boolean = false,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    /** true = picking check-in, false = picking check-out, null = no picker shown. */
+    val datePickerFor: Boolean? = null,
+    val guestPickerVisible: Boolean = false
 )

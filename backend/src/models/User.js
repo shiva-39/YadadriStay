@@ -5,6 +5,7 @@
 
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
+const { UnauthorizedError } = require('../utils/errors');
 
 const userSchema = new mongoose.Schema(
   {
@@ -22,6 +23,7 @@ const userSchema = new mongoose.Schema(
       lowercase: true,
       sparse: true, // Allows multiple null values but unique non-null values
       match: [/^\S+@\S+\.\S+$/, 'Please provide a valid email address'],
+      unique: true, // unique implies index, no need for separate index: true
     },
     password: {
       type: String,
@@ -150,18 +152,18 @@ userSchema.statics.findByCredentials = async function (phone, password) {
   const user = await this.findOne({ phone }).select('+password');
 
   if (!user) {
-    throw new Error('Invalid credentials');
+    throw new UnauthorizedError('Invalid credentials');
   }
 
   if (!user.isActive) {
-    throw new Error('Account is deactivated');
+    throw new UnauthorizedError('Account is deactivated');
   }
 
   const isMatch = await user.comparePassword(password);
 
   if (!isMatch) {
     await user.incrementLoginAttempts();
-    throw new Error('Invalid credentials');
+    throw new UnauthorizedError('Invalid credentials');
   }
 
   await user.resetLoginAttempts();
@@ -170,7 +172,6 @@ userSchema.statics.findByCredentials = async function (phone, password) {
 
 // Indexes
 userSchema.index({ phone: 1, role: 1 });
-userSchema.index({ email: 1 });
 userSchema.index({ createdAt: -1 });
 
 module.exports = mongoose.model('User', userSchema);

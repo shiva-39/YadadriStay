@@ -31,8 +31,15 @@ router.get('/dashboard', catchAsync(userController.getDashboard));
 router.get('/profile', catchAsync(userController.getProfile));
 
 /**
- * @route PUT /api/users/profile
+ * @route PATCH /api/users/profile
  * @desc Update user profile
+ * @access Private
+ */
+router.patch('/profile', rules.updateProfile, handleValidation, catchAsync(userController.updateProfile));
+
+/**
+ * @route PUT /api/users/profile
+ * @desc Update user profile (legacy)
  * @access Private
  */
 router.put('/profile', rules.updateProfile, handleValidation, catchAsync(userController.updateProfile));
@@ -43,6 +50,20 @@ router.put('/profile', rules.updateProfile, handleValidation, catchAsync(userCon
  * @access Private
  */
 router.put('/profile/image', uploadProfileImage, handleUploadError, catchAsync(userController.uploadProfileImage));
+
+/**
+ * @route GET /api/users/favorites
+ * @desc Get user's favorite lodges
+ * @access Private
+ */
+router.get('/favorites', catchAsync(userController.getFavorites));
+
+/**
+ * @route POST /api/users/favorites/:lodgeId
+ * @desc Toggle favorite lodge
+ * @access Private
+ */
+router.post('/favorites/:lodgeId', catchAsync(userController.toggleFavorite));
 
 /**
  * @route GET /api/users/notifications
