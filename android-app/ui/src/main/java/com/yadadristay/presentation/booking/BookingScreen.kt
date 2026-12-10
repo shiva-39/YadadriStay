@@ -192,47 +192,8 @@ fun BookingContent(
                 DividerItem()
             }
 
-            // Guest Details
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = str(LocalContext.current, Str.guest_details),
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    if (guestDetails.size < summary.numberOfRooms * summary.capacityPerRoom) {
-                        TextButton(onClick = onAddGuest) {
-                            Text(
-                                text = str(LocalContext.current, Str.add_guest),
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Indexed: two guests can hold identical data, and indexOf() would then write the
-            // edit into the wrong row.
-            itemsIndexed(guestDetails) { index, guest ->
-                GuestDetailCard(
-                    guest = guest,
-                    index = index,
-                    onChange = { updatedGuest ->
-                        val newList = guestDetails.toMutableList()
-                        newList[index] = updatedGuest
-                        onGuestDetailsChange(newList)
-                    },
-                    onRemove = { onRemoveGuest(index) },
-                    isPrimary = index == 0,
-                    canRemove = guestDetails.size > 1
-                )
-            }
-
+            // No guest form: the lodge owner assigns the room. The app only collects the
+            // advance and tells the owner to hold the room.
             item {
                 DividerItem()
             }
@@ -262,6 +223,24 @@ fun BookingContent(
                 DividerItem()
             }
 
+            // Advance notice
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer
+                    )
+                ) {
+                    Text(
+                        text = "You are paying an advance reservation amount. This advance is non-refundable.",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+
             // Terms & Conditions
             item {
                 TermsCheckbox(
@@ -282,9 +261,9 @@ fun BookingContent(
 
         // Bottom Confirm Bar
         BottomConfirmBar(
-            totalAmount = summary.totalAmount,
+            totalAmount = summary.advanceAmount,
             onClick = onContinueClick,
-            enabled = termsAccepted && guestDetails.isNotEmpty() && guestDetails.all { it.isValid } && !isSubmitting
+            enabled = termsAccepted && !isSubmitting
         )
     }
 }
@@ -655,7 +634,7 @@ fun BottomConfirmBar(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = str(LocalContext.current, Str.pay_now),
+                    text = "Advance to pay",
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurface

@@ -45,9 +45,9 @@ const createBooking = async (req, res) => {
     throw new ConflictError('Not enough rooms available for the selected dates');
   }
 
-  // Get advance percentage from settings or lodge
+  // The advance is a small fixed share of the room cost, not the lodge's own setting.
   const settings = await AdminSettings.getSettings();
-  const advancePercentage = lodge.policies.advancePaymentPercentage || settings.payments.defaultAdvancePercentage;
+  const advancePercentage = 10;
 
   // Create booking
   const booking = new Booking({
@@ -665,7 +665,7 @@ const rebookBooking = async (req, res) => {
   // Calculate pricing
   const settings = await AdminSettings.getSettings();
   const lodge = await Lodge.findById(booking.lodge);
-  const advancePercentage = lodge.policies.advancePaymentPercentage || settings.payments.defaultAdvancePercentage;
+  const advancePercentage = 10;
   newBooking.calculatePricing(await RoomCategory.findById(booking.roomCategory), advancePercentage);
   newBooking.expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 

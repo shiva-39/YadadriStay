@@ -307,7 +307,8 @@ bookingSchema.methods.calculatePricing = function (roomCategory, advancePercenta
   const taxAmount = (totalRoomCharges * (this.lodge?.pricing?.taxPercentage || 18)) / 100;
   const serviceChargeAmount = (totalRoomCharges * (this.lodge?.pricing?.serviceChargePercentage || 0)) / 100;
   const subtotal = totalRoomCharges + taxAmount + serviceChargeAmount;
-  const advanceAmount = Math.round((subtotal * advancePercentage) / 100);
+  // The advance is a share of the room cost only; taxes are paid at the lodge.
+  const advanceAmount = Math.round((totalRoomCharges * advancePercentage) / 100);
   const remainingAmount = subtotal - advanceAmount;
 
   this.pricing = {

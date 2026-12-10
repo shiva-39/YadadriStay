@@ -96,8 +96,8 @@ class BookingViewModel @Inject constructor(
 
     fun confirmBooking() {
         val state = _uiState.value
-        // all{} is true for an empty list, so the emptiness check has to be explicit.
-        if (!state.termsAccepted || state.guestDetails.isEmpty() || state.guestDetails.any { !it.isValid }) return
+        // The guest form is gone: the booking is made for the signed-in customer.
+        if (!state.termsAccepted) return
 
         _uiState.value = _uiState.value.copy(isLoading = true)
 
@@ -175,7 +175,9 @@ class BookingViewModel @Inject constructor(
         roomCharges = summary.roomCharges,
         taxesAndFees = summary.taxesAndFees,
         discount = summary.discount,
-        totalAmount = summary.totalAmount
+        totalAmount = summary.totalAmount,
+        // The API charges a fixed 10% of the room cost as the advance.
+        advanceAmount = summary.roomCharges * 10 / 100
     )
 }
 
@@ -203,7 +205,8 @@ data class BookingSummaryUiModel(
     val roomCharges: Int,
     val taxesAndFees: Int,
     val discount: Int,
-    val totalAmount: Int
+    val totalAmount: Int,
+    val advanceAmount: Int = 0
 )
 
 data class GuestDetailUiModel(

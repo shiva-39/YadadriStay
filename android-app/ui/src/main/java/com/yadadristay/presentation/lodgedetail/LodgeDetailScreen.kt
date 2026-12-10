@@ -79,6 +79,7 @@ fun LodgeDetailScreen(
     onNavigate: (NavigationRoute) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     androidx.compose.runtime.LaunchedEffect(lodgeId) {
         viewModel.loadLodge(lodgeId)
@@ -146,19 +147,6 @@ fun LodgeDetailScreen(
                     DividerItem()
                 }
 
-                // Amenities
-                if (lodge.amenities.isNotEmpty()) {
-                    item {
-                        SectionHeader(title = str(LocalContext.current, Str.amenities))
-                    }
-                    item {
-                        AmenitiesGrid(amenities = lodge.amenities)
-                    }
-                    item {
-                        DividerItem()
-                    }
-                }
-
                 // Room Categories
                 if (uiState.roomCategories.isNotEmpty()) {
                     item {
@@ -196,8 +184,8 @@ fun LodgeDetailScreen(
                 item {
                     LocationContactSection(
                         lodge = lodge,
-                        onMapClick = { /* Open map */ },
-                        onContactClick = { /* Call */ }
+                        onMapClick = { openMap(context, lodge) },
+                        onContactClick = { dialPhone(context, lodge.phone) }
                     )
                 }
 
@@ -209,6 +197,19 @@ fun LodgeDetailScreen(
                 if (lodge.description.isNotBlank()) {
                     item {
                         DescriptionSection(description = lodge.description)
+                    }
+                    item {
+                        DividerItem()
+                    }
+                }
+
+                // Amenities sit at the bottom, after the stay and contact details.
+                if (lodge.amenities.isNotEmpty()) {
+                    item {
+                        SectionHeader(title = str(LocalContext.current, Str.amenities))
+                    }
+                    item {
+                        AmenitiesGrid(amenities = lodge.amenities)
                     }
                     item {
                         DividerItem()
@@ -470,6 +471,7 @@ fun RoomCategoryCard(
                         }
                     }
                 }
+
             }
 
             Column(
@@ -483,10 +485,17 @@ fun RoomCategoryCard(
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 1
                 )
-                Text(
+                                Text(
                     text = "per night",
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+                Text(
+                    text = "₹${category.pricePerNight * 10 / 100} adv.",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.tertiary,
                     maxLines = 1
                 )
                 if (category.originalPrice != null && category.originalPrice!! > category.pricePerNight) {
@@ -803,4 +812,25 @@ fun BottomBookBar(
             }
         }
     }
+}
+
+/**
+ * Opens the phone's map app at the lodge address. A map app that is not installed
+ * makes startActivity throw, so the call is guarded.
+ */
+private fun openMap(context: android.content.Context, lodge: LodgeDetailUiModel) {
+    val label = listOf(lodge.name, lodge.address)
+        .filter { it.isNotBlank() }
+        .joinToString(", ")
+    val uri = android.net.Uri.parse("geo:0,0?q=" + android.net.Uri.encode(label))
+    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
+    runCatching { context.startActivity(intent) }
+}
+
+/** Opens the dialer with the lodge phone number. */
+private fun dialPhone(context: android.content.Context, phone: String) {
+    if (phone.isBlank()) return
+    val uri = android.net.Uri.parse("tel:$phone")
+    val intent = android.content.Intent(android.content.Intent.ACTION_DIAL, uri)
+    runCatching { context.startActivity(intent) }
 }

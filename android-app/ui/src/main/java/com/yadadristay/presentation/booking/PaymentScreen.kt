@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.text.KeyboardOptions
@@ -192,7 +193,7 @@ fun PaymentContent(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // Amount Summary
-        AmountSummaryCard(amount = paymentOptions.totalAmount)
+        AmountSummaryCard(amount = paymentOptions.advanceAmount.takeIf { it > 0 } ?: paymentOptions.totalAmount)
 
         DividerItem()
 
@@ -218,24 +219,6 @@ fun PaymentContent(
             )
 
             PaymentMethodOption(
-                method = PaymentMethod.CARD,
-                title = str(LocalContext.current, Str.card_payment),
-                subtitle = str(LocalContext.current, Str.credit_debit_card),
-                icon = "💳",
-                isSelected = selectedMethod == PaymentMethod.CARD,
-                onClick = { onMethodSelect(PaymentMethod.CARD) }
-            )
-
-            PaymentMethodOption(
-                method = PaymentMethod.NET_BANKING,
-                title = str(LocalContext.current, Str.net_banking),
-                subtitle = str(LocalContext.current, Str.direct_bank_transfer),
-                icon = "🏦",
-                isSelected = selectedMethod == PaymentMethod.NET_BANKING,
-                onClick = { onMethodSelect(PaymentMethod.NET_BANKING) }
-            )
-
-            PaymentMethodOption(
                 method = PaymentMethod.WALLET,
                 title = str(LocalContext.current, Str.wallet),
                 subtitle = str(LocalContext.current, Str.paytm_phonepe_gpay),
@@ -251,17 +234,9 @@ fun PaymentContent(
         if (selectedMethod == PaymentMethod.UPI && upiQRCode != null) {
             UpiQRSection(
                 qrCodeData = upiQRCode,
-                amount = paymentOptions.totalAmount,
+                amount = paymentOptions.advanceAmount.takeIf { it > 0 } ?: paymentOptions.totalAmount,
+                upiId = paymentOptions.upiId,
                 upiApps = paymentOptions.upiApps
-            )
-
-            DividerItem()
-        }
-
-        // Card Details (shown when Card is selected)
-        if (selectedMethod == PaymentMethod.CARD) {
-            CardDetailsForm(
-                onPayClick = onPayClick
             )
 
             DividerItem()
@@ -279,7 +254,7 @@ fun PaymentContent(
 
         if (errorMessage != null) {
             Text(
-                text = errorMessage,
+                text = "Payment failed: $errorMessage",
                 color = MaterialTheme.colorScheme.error,
                 fontSize = 14.sp,
                 modifier = Modifier.fillMaxWidth()
@@ -291,7 +266,7 @@ fun PaymentContent(
 
         // Bottom Pay Button
         BottomPayBar(
-            amount = paymentOptions.totalAmount,
+            amount = paymentOptions.advanceAmount.takeIf { it > 0 } ?: paymentOptions.totalAmount,
             selectedMethod = selectedMethod,
             onClick = onPayClick,
             isProcessing = isProcessing
@@ -498,9 +473,11 @@ fun PaymentMethodOption(
 fun UpiQRSection(
     qrCodeData: String,
     amount: Int,
+    upiId: String,
     upiApps: List<UpiAppUiModel>,
     modifier: Modifier = Modifier.fillMaxWidth()
 ) {
+    val context = LocalContext.current
     Card(
         modifier = modifier,
         shape = RoundedCornerShape(16.dp),
@@ -540,52 +517,11 @@ fun UpiQRSection(
                             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp)),
                         contentAlignment = Alignment.Center
                     ) {
-                        // In real app, use a QR code generation library
-                        Canvas(modifier = Modifier.size(160.dp)) {
-                            val canvasSize = 160.dp.toPx()
-                            val blockSize = canvasSize / 25f
-                            this.drawRect(
-                                color = Color.Black,
-                                size = Size(canvasSize, canvasSize)
-                            )
-                            // Draw a pattern to simulate QR code
-                            for (i in 0..24) {
-                                for (j in 0..24) {
-                                    if ((i + j + (i * j)) % 3 == 0) {
-                                        this.drawRect(
-                                            color = Color.White,
-                                            topLeft = Offset(i * blockSize, j * blockSize),
-                                            size = Size(blockSize, blockSize)
-                                        )
-                                    }
-                                }
-                            }
-                            // Quiet zones (white border)
-                            this.drawRect(
-                                color = Color.White,
-                                topLeft = Offset(0f, 0f),
-                                size = Size(4f * blockSize, canvasSize)
-                            )
-                            this.drawRect(
-                                color = Color.White,
-                                topLeft = Offset(0f, 0f),
-                                size = Size(canvasSize, 4f * blockSize)
-                            )
-                            this.drawRect(
-                                color = Color.White,
-                                topLeft = Offset(canvasSize - 4f * blockSize, 0f),
-                                size = Size(4f * blockSize, canvasSize)
-                            )
-                            this.drawRect(
-                                color = Color.White,
-                                topLeft = Offset(0f, canvasSize - (4f * blockSize)),
-                                size = Size(canvasSize, 4f * blockSize)
-                            )
-                            // Finder patterns
-                            drawFinderPattern(0, 0, blockSize)
-                            drawFinderPattern(21, 0, blockSize)
-                            drawFinderPattern(0, 21, blockSize)
-                        }
+                        androidx.compose.foundation.Image(
+                            bitmap = rememberQrBitmap(upiIntentUri(upiId, amount, "Advance booking")),
+                            contentDescription = "UPI QR code",
+                            modifier = Modifier.size(160.dp)
+                        )
                     }
 
                     Text(
@@ -610,7 +546,8 @@ fun UpiQRSection(
                 upiApps.forEach { app ->
                     UpiAppButton(
                         app = app,
-                        onClick = { /* Open UPI app */ }
+                        // Opens the chosen UPI app with the advance amount already filled in.
+                        onClick = { openUpiApp(context, app.name, upiId, amount) }
                     )
                 }
             }
@@ -869,5 +806,68 @@ fun BottomPayBar(
                 modifier = Modifier.fillMaxWidth()
             )
         }
+    }
+}
+
+/** Builds the standard UPI payment link with the amount and payee already filled in. */
+private fun upiIntentUri(upiId: String, amount: Int, note: String): String {
+    return "upi://pay?pa=" + android.net.Uri.encode(upiId) +
+        "&pn=" + android.net.Uri.encode("Yadadri Stay") +
+        "&am=" + amount +
+        "&cu=INR" +
+        "&tn=" + android.net.Uri.encode(note)
+}
+
+/**
+ * Opens the chosen UPI app straight on its payment screen. If that app is not
+ * installed, Android falls back to any app that handles the generic UPI link.
+ */
+private fun openUpiApp(context: android.content.Context, appName: String, upiId: String, amount: Int) {
+    if (upiId.isBlank() || amount <= 0) return
+
+    val link = upiIntentUri(upiId, amount, "Advance booking")
+    val packageName = when (appName.lowercase()) {
+        "gpay", "google pay" -> "com.google.android.apps.nbu.paisa.user"
+        "phonepe" -> "com.phonepe.app"
+        "paytm" -> "net.one97.paytm"
+        "bhim" -> "in.org.npci.upiapp"
+        else -> null
+    }
+
+    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(link))
+    if (packageName != null) intent.setPackage(packageName)
+
+    runCatching { context.startActivity(intent) }.onFailure {
+        runCatching {
+            context.startActivity(
+                android.content.Intent(
+                    android.content.Intent.ACTION_VIEW,
+                    android.net.Uri.parse(link)
+                )
+            )
+        }
+    }
+}
+
+/** Draws the UPI payment link as a real QR code the customer can scan. */
+@Composable
+private fun rememberQrBitmap(payload: String): androidx.compose.ui.graphics.ImageBitmap {
+    return androidx.compose.runtime.remember(payload) {
+        val size = 512
+        val matrix = com.google.zxing.qrcode.QRCodeWriter().encode(
+            payload,
+            com.google.zxing.BarcodeFormat.QR_CODE,
+            size,
+            size
+        )
+        val pixels = IntArray(size * size)
+        for (y in 0 until size) {
+            for (x in 0 until size) {
+                pixels[y * size + x] = if (matrix.get(x, y)) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+            }
+        }
+        android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+            .apply { setPixels(pixels, 0, size, 0, 0, size, size) }
+            .asImageBitmap()
     }
 }

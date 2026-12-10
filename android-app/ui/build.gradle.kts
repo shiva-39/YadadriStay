@@ -77,6 +77,9 @@ dependencies {
     val coilVersion = "2.6.0"
     implementation("io.coil-kt:coil-compose:$coilVersion")
 
+    // QR code drawing for the UPI pay screen (pure Java, no Google services)
+    implementation("com.google.zxing:core:3.5.3")
+
     // Accompanist
     val accompanistVersion = "0.32.0"
     implementation("com.google.accompanist:accompanist-systemuicontroller:$accompanistVersion")

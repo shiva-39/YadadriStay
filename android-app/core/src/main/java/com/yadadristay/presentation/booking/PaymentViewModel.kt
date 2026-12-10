@@ -116,8 +116,6 @@ class PaymentViewModel @Inject constructor(
 
     private fun toDomainPaymentMethod(ui: com.yadadristay.presentation.booking.PaymentMethod): PaymentMethod = when (ui) {
         com.yadadristay.presentation.booking.PaymentMethod.UPI -> PaymentMethod.UPI
-        com.yadadristay.presentation.booking.PaymentMethod.CARD -> PaymentMethod.CARD
-        com.yadadristay.presentation.booking.PaymentMethod.NET_BANKING -> PaymentMethod.NET_BANKING
         com.yadadristay.presentation.booking.PaymentMethod.WALLET -> PaymentMethod.WALLET
     }
 
@@ -165,15 +163,11 @@ data class UpiAppUiModel(
 
 enum class PaymentMethod {
     UPI,
-    CARD,
-    NET_BANKING,
     WALLET;
 
     val displayName: String
         get() = when (this) {
             UPI -> "UPI"
-            CARD -> "Card"
-            NET_BANKING -> "Net Banking"
             WALLET -> "Wallet"
         }
 }
