@@ -143,7 +143,7 @@
     <string name="enter_card_holder_name">Enter name as on card</string>
     <string name="save_card">Save card for future bookings</string>
     <string name="secure_payment">Secure Payment</string>
-    <string name="payment_security_details">Your payment is encrypted and secure. We don\'t store card details.</string>
+    <string name="payment_security_details">Your payment is encrypted and secure. We don\'t store your bank details.</string>
     <string name="processing">Processing...</string>
     <string name="failed_to_load_payment">Failed to load payment options</string>
 

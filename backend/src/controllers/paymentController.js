@@ -466,14 +466,24 @@ const getPaymentOptions = async (req, res) => {
     .populate('verification.verifiedBy', 'fullName');
 
   // Get UPI settings
-  const upiSettings = await require('../models/AdminSettings').getSection('upi');
+  const upiSettings = (await require('../models/AdminSettings').getSection('upi')) || {};
+
+  // Fall back to the lodge owner's UPI ID when the platform UPI ID is not set,
+  // so the customer always gets a payable QR code.
+  let vpa = (upiSettings.vpa || '').trim();
+  if (!vpa) {
+    const lodge = await require('../models/Lodge')
+      .findById(booking.lodge)
+      .populate('owner', 'upiId');
+    vpa = (lodge && lodge.owner && lodge.owner.upiId ? lodge.owner.upiId : '').trim();
+  }
 
   res.json({
     success: true,
     data: {
       totalAmount: payment.amount,
       advanceAmount: booking.pricing?.advanceAmount || 0,
-      upiId: upiSettings.vpa,
+      upiId: vpa,
       qrCodeUrl: upiSettings.qrCodeUrl,
       upiApps: [
         { name: "GPay", icon: "🇮🇳" },

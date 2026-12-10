@@ -517,11 +517,22 @@ fun UpiQRSection(
                             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp)),
                         contentAlignment = Alignment.Center
                     ) {
-                        androidx.compose.foundation.Image(
-                            bitmap = rememberQrBitmap(upiIntentUri(upiId, amount, "Advance booking")),
-                            contentDescription = "UPI QR code",
-                            modifier = Modifier.size(160.dp)
-                        )
+                        if (upiId.isBlank()) {
+                            // No payee UPI ID yet: do not show a QR code that no app can pay.
+                            Text(
+                                text = "The lodge has not set a UPI ID yet. Ask the lodge for the payment details.",
+                                fontSize = 13.sp,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(16.dp)
+                            )
+                        } else {
+                            androidx.compose.foundation.Image(
+                                bitmap = rememberQrBitmap(upiIntentUri(upiId, amount, "Advance booking")),
+                                contentDescription = "UPI QR code",
+                                modifier = Modifier.size(160.dp)
+                            )
+                        }
                     }
 
                     Text(
@@ -823,7 +834,15 @@ private fun upiIntentUri(upiId: String, amount: Int, note: String): String {
  * installed, Android falls back to any app that handles the generic UPI link.
  */
 private fun openUpiApp(context: android.content.Context, appName: String, upiId: String, amount: Int) {
-    if (upiId.isBlank() || amount <= 0) return
+    if (upiId.isBlank()) {
+        android.widget.Toast.makeText(
+            context,
+            "The lodge has not set a UPI ID yet, so the UPI app cannot be opened.",
+            android.widget.Toast.LENGTH_LONG
+        ).show()
+        return
+    }
+    if (amount <= 0) return
 
     val link = upiIntentUri(upiId, amount, "Advance booking")
     val packageName = when (appName.lowercase()) {
@@ -837,15 +856,22 @@ private fun openUpiApp(context: android.content.Context, appName: String, upiId:
     val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(link))
     if (packageName != null) intent.setPackage(packageName)
 
-    runCatching { context.startActivity(intent) }.onFailure {
-        runCatching {
-            context.startActivity(
-                android.content.Intent(
-                    android.content.Intent.ACTION_VIEW,
-                    android.net.Uri.parse(link)
-                )
-            )
-        }
+    val opened = runCatching { context.startActivity(intent) }.isSuccess || runCatching {
+        context.startActivity(
+            android.content.Intent(
+                android.content.Intent.ACTION_VIEW,
+                android.net.Uri.parse(link)
+            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }.isSuccess
+
+    // No UPI app on the phone: say so instead of doing nothing.
+    if (!opened) {
+        android.widget.Toast.makeText(
+            context,
+            "No UPI app found on this phone. Scan the QR code, or copy the UPI ID and pay from any UPI app.",
+            android.widget.Toast.LENGTH_LONG
+        ).show()
     }
 }
 

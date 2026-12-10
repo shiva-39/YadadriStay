@@ -18,3 +18,5 @@ coverage/
 *.webm
 *.log
 *.zip
+claude-code-video-toolkit/
+backend/uploads/
