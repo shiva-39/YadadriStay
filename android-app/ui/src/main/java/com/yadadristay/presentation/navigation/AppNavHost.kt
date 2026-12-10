@@ -16,6 +16,8 @@ import com.yadadristay.presentation.auth.OnboardingScreen
 import com.yadadristay.presentation.auth.RegisterScreen
 import com.yadadristay.presentation.auth.SplashScreen
 import com.yadadristay.presentation.booking.BookingConfirmationScreen
+import com.yadadristay.presentation.booking.BookingDetailScreen
+import com.yadadristay.presentation.booking.BookingDetailViewModel
 import com.yadadristay.presentation.booking.BookingConfirmationViewModel
 import com.yadadristay.presentation.booking.BookingScreen
 import com.yadadristay.presentation.booking.BookingViewModel
@@ -263,8 +265,9 @@ fun NavGraphBuilder.appNavHostGraph(navController: NavController) {
             LaunchedEffect(Unit) { navController.popBackStack() }
             return@composable
         }
-        MyBookingsScreen(
-            viewModel = hiltViewModel<MyBookingsViewModel>(),
+        BookingDetailScreen(
+            bookingId = bookingId,
+            viewModel = hiltViewModel<BookingDetailViewModel>(),
             onNavigate = { route ->
                 navigateToRoute(navController, route)
             }
