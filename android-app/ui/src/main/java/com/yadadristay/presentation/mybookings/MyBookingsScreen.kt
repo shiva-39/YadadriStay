@@ -155,7 +155,7 @@ fun MyBookingsScreen(
                         viewModel.filteredBookings.forEach { booking ->
                             BookingCard(
                                 booking = booking,
-                                onClick = { onNavigate(NavigationRoute.BookingDetail(bookingId = booking.id)) },
+                                onClick = { onNavigate(routeForBooking(booking)) },
                                 onCancelClick = { pendingCancelId = booking.id },
                                 onReorderClick = { onNavigate(NavigationRoute.Home) },
                                 onReviewClick = { onNavigate(NavigationRoute.WriteReview(bookingId = booking.id)) }
@@ -170,6 +170,17 @@ fun MyBookingsScreen(
         }
     }
 }
+
+/**
+ * An unpaid booking sends the user back to the payment screen. Every other status opens the
+ * booking detail route.
+ */
+private fun routeForBooking(booking: BookingUiModel): NavigationRoute =
+    when (booking.status) {
+        BookingStatus.PENDING_PAYMENT, BookingStatus.PENDING_VERIFICATION ->
+            NavigationRoute.Payment(bookingId = booking.id)
+        else -> NavigationRoute.BookingDetail(bookingId = booking.id)
+    }
 
 @Composable
 fun BookingFilterChips(
@@ -212,6 +223,13 @@ fun BookingCard(
     onReviewClick: () -> Unit,
     modifier: Modifier = Modifier.fillMaxWidth()
 ) {
+    // The advance is still unpaid, so the main action returns to the payment screen.
+    val actionLabel = if (booking.status == BookingStatus.PENDING_PAYMENT || booking.status == BookingStatus.PENDING_VERIFICATION) {
+        str(LocalContext.current, Str.pay_now)
+    } else {
+        str(LocalContext.current, Str.view_booking_details)
+    }
+
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -321,7 +339,7 @@ fun BookingCard(
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             YadadriButton(
-                                text = str(LocalContext.current, Str.view_booking_details),
+                                text = actionLabel,
                                 onClick = onClick,
                                 icon = Icons.Filled.Visibility,
                                 modifier = Modifier.weight(1f)
@@ -344,7 +362,7 @@ fun BookingCard(
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             YadadriButton(
-                                text = str(LocalContext.current, Str.view_booking_details),
+                                text = actionLabel,
                                 onClick = onClick,
                                 icon = Icons.Filled.Visibility,
                                 modifier = Modifier.weight(1f)
@@ -366,7 +384,7 @@ fun BookingCard(
                         // character per line, so they stack full width instead.
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             YadadriButton(
-                                text = str(LocalContext.current, Str.view_booking_details),
+                                text = actionLabel,
                                 onClick = onClick,
                                 icon = Icons.Filled.Visibility,
                                 modifier = Modifier.fillMaxWidth()
@@ -391,7 +409,7 @@ fun BookingCard(
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             YadadriButton(
-                                text = str(LocalContext.current, Str.view_booking_details),
+                                text = actionLabel,
                                 onClick = onClick,
                                 icon = Icons.Filled.Visibility,
                                 modifier = Modifier.weight(1f)
@@ -410,7 +428,7 @@ fun BookingCard(
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             YadadriButton(
-                                text = str(LocalContext.current, Str.view_booking_details),
+                                text = actionLabel,
                                 onClick = onClick,
                                 icon = Icons.Filled.Visibility,
                                 modifier = Modifier.weight(1f)
@@ -429,7 +447,7 @@ fun BookingCard(
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             YadadriButton(
-                                text = str(LocalContext.current, Str.view_booking_details),
+                                text = actionLabel,
                                 onClick = onClick,
                                 icon = Icons.Filled.Visibility,
                                 modifier = Modifier.fillMaxWidth()

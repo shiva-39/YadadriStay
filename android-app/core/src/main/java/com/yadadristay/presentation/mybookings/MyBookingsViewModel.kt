@@ -52,7 +52,12 @@ class MyBookingsViewModel @Inject constructor(
     val filteredBookings: List<BookingUiModel>
         get() = when (_uiState.value.selectedFilter) {
             BookingFilter.ALL -> _uiState.value.bookings
-            BookingFilter.UPCOMING -> _uiState.value.bookings.filter { it.status == BookingStatus.PENDING || it.status == BookingStatus.CONFIRMED }
+            BookingFilter.UPCOMING -> _uiState.value.bookings.filter {
+                it.status == BookingStatus.PENDING ||
+                    it.status == BookingStatus.PENDING_PAYMENT ||
+                    it.status == BookingStatus.PENDING_VERIFICATION ||
+                    it.status == BookingStatus.CONFIRMED
+            }
             BookingFilter.COMPLETED -> _uiState.value.bookings.filter { it.status == BookingStatus.COMPLETED }
             BookingFilter.CANCELLED -> _uiState.value.bookings.filter { it.status == BookingStatus.CANCELLED }
         }
