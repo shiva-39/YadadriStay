@@ -97,6 +97,10 @@ const corsOptions = {
 app.use(cors(corsOptions));
 app.options('*', cors(corsOptions));
 
+// Gateway webhooks must be checked against the exact bytes sent, so keep the raw body
+// for this one path before the JSON parser runs.
+app.use('/api/payments/webhook/razorpay', express.raw({ type: '*/*', limit: '1mb' }));
+
 // Body parsing middleware (MUST be before rate limiters)
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));

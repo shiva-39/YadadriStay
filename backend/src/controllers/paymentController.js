@@ -10,7 +10,8 @@ const Settlement = require('../models/Settlement');
 const Notification = require('../models/Notification');
 const ActivityLog = require('../models/ActivityLog');
 const { getFileUrl, getFileIdentifier, isCloudinaryConfigured } = require('../middleware/upload');
-const { NotFoundError, ForbiddenError, BadRequestError, ConflictError } = require('../utils/errors');
+const gateway = require('../services/paymentGateway');
+const { NotFoundError, ForbiddenError, BadRequestError, ConflictError, ServiceUnavailableError } = require('../utils/errors');
 
 /**
  * Submit payment evidence
@@ -495,12 +496,205 @@ const getPaymentOptions = async (req, res) => {
   });
 };
 
+/**
+ * Load a booking the signed-in customer owns, with its payment.
+ */
+const loadCustomerBooking = async (bookingId, user) => {
+  const booking = await Booking.findById(bookingId);
+  if (!booking) {
+    throw new NotFoundError('Booking not found');
+  }
+  if (user.role === 'customer' && booking.customer.toString() !== user._id.toString()) {
+    throw new ForbiddenError('Access denied');
+  }
+  if (!booking.payment) {
+    throw new NotFoundError('No payment found for this booking');
+  }
+  const payment = await Payment.findById(booking.payment);
+  if (!payment) {
+    throw new NotFoundError('No payment found for this booking');
+  }
+  return { booking, payment };
+};
+
+/**
+ * Create a gateway order for the advance amount.
+ * POST /api/payments/booking/:bookingId/gateway-order
+ */
+const createGatewayOrder = async (req, res) => {
+  if (!gateway.isEnabled()) {
+    throw new ServiceUnavailableError('Payment gateway is not configured yet');
+  }
+
+  const { booking, payment } = await loadCustomerBooking(req.params.bookingId, req.user);
+
+  if (payment.status === 'verified') {
+    throw new ConflictError('Payment for this booking is already complete');
+  }
+  if (booking.status !== 'pending_payment') {
+    throw new BadRequestError('Booking is no longer pending payment');
+  }
+
+  const advanceAmount = booking.pricing?.advanceAmount || 0;
+  if (advanceAmount <= 0) {
+    throw new BadRequestError('Advance amount is not set for this booking');
+  }
+
+  // Razorpay takes paise.
+  const order = await gateway.createOrder({
+    amount: advanceAmount * 100,
+    currency: 'INR',
+    receipt: booking.bookingId,
+    notes: {
+      bookingId: booking.bookingId,
+      paymentId: payment.paymentId,
+    },
+  });
+
+  payment.gateway = {
+    provider: 'razorpay',
+    orderId: order.id,
+    status: 'created',
+  };
+  await payment.save();
+
+  const { keyId } = gateway.getConfig();
+
+  res.status(201).json({
+    success: true,
+    message: 'Payment order created',
+    data: {
+      provider: 'razorpay',
+      keyId,
+      orderId: order.id,
+      amount: order.amount,
+      advanceAmount,
+      currency: order.currency || 'INR',
+      bookingId: booking.bookingId,
+      prefill: {
+        name: req.user.fullName,
+        contact: req.user.phone,
+      },
+    },
+  });
+};
+
+/**
+ * Confirm a payment after the checkout returns a signed result.
+ * POST /api/payments/gateway/verify
+ */
+const verifyGatewayPayment = async (req, res) => {
+  const orderId = req.body.razorpay_order_id || req.body.orderId;
+  const paymentId = req.body.razorpay_payment_id || req.body.paymentId;
+  const signature = req.body.razorpay_signature || req.body.signature;
+
+  if (!orderId || !paymentId || !signature) {
+    throw new BadRequestError('orderId, paymentId and signature are required');
+  }
+
+  const payment = await Payment.findOne({ 'gateway.orderId': orderId });
+  if (!payment) {
+    throw new NotFoundError('Payment not found for this order');
+  }
+  if (req.user.role === 'customer' && payment.customer.toString() !== req.user._id.toString()) {
+    throw new ForbiddenError('Access denied');
+  }
+
+  if (!gateway.verifyPaymentSignature({ orderId, paymentId, signature })) {
+    payment.gateway = {
+      ...(payment.gateway || {}),
+      status: 'failed',
+      failureReason: 'Signature check failed',
+    };
+    await payment.save();
+    throw new BadRequestError('Payment could not be verified');
+  }
+
+  await payment.markPaidByGateway(paymentId, 'captured');
+
+  const booking = await Booking.findById(payment.booking).select('bookingId status');
+
+  await ActivityLog.logPayment(req.user, payment, 'gateway_verified', { ip: req.ip });
+
+  res.json({
+    success: true,
+    message: 'Payment confirmed',
+    data: {
+      paymentStatus: payment.status,
+      booking: booking ? { bookingId: booking.bookingId, status: booking.status } : null,
+    },
+  });
+};
+
+/**
+ * Payment state the app can poll after the checkout closes.
+ * GET /api/payments/booking/:bookingId/status
+ */
+const getGatewayStatus = async (req, res) => {
+  const { booking, payment } = await loadCustomerBooking(req.params.bookingId, req.user);
+
+  res.json({
+    success: true,
+    data: {
+      paymentStatus: payment.status,
+      gatewayStatus: payment.gateway?.status || null,
+      failureReason: payment.gateway?.failureReason || null,
+      advanceAmount: booking.pricing?.advanceAmount || 0,
+      bookingStatus: booking.status,
+      paid: payment.status === 'verified',
+    },
+  });
+};
+
+/**
+ * Razorpay webhook: the gateway tells us the final state of a payment.
+ * POST /api/payments/webhook/razorpay  (no login, raw body, signature checked)
+ */
+const gatewayWebhook = async (req, res) => {
+  const signature = req.headers['x-razorpay-signature'];
+  const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.from(JSON.stringify(req.body || {}));
+
+  if (!gateway.verifyWebhookSignature(rawBody, signature)) {
+    return res.status(400).json({ success: false, message: 'Invalid webhook signature' });
+  }
+
+  let event;
+  try {
+    event = JSON.parse(rawBody.toString('utf8'));
+  } catch (err) {
+    return res.status(400).json({ success: false, message: 'Invalid webhook body' });
+  }
+
+  const entity = event?.payload?.payment?.entity || event?.payload?.order?.entity || {};
+  const orderId = entity.order_id || entity.id;
+  if (!orderId) {
+    return res.json({ success: true, message: 'Ignored: no order reference' });
+  }
+
+  const payment = await Payment.findOne({ 'gateway.orderId': orderId });
+  if (!payment) {
+    return res.json({ success: true, message: 'Ignored: unknown order' });
+  }
+
+  if (event.event === 'payment.captured' || event.event === 'order.paid') {
+    await payment.markPaidByGateway(entity.id, 'captured');
+  } else if (event.event === 'payment.failed') {
+    await payment.markFailedByGateway(entity.id, entity.error_description || 'Payment failed');
+  }
+
+  return res.json({ success: true, message: 'Webhook processed' });
+};
+
 module.exports = {
   submitPayment,
   getMyPayments,
   getPaymentById,
   getPaymentByBooking,
   getPaymentOptions,
+  createGatewayOrder,
+  verifyGatewayPayment,
+  getGatewayStatus,
+  gatewayWebhook,
   getPendingVerifications,
   verifyPayment,
   getPaymentStats,

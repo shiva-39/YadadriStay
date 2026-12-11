@@ -47,15 +47,18 @@ const paymentSchema = new mongoose.Schema(
     upi: {
       vpa: {
         type: String,
-        // Required when payment is submitted for verification
+        // Required for the manual (screenshot) flow; a gateway payment has no payee VPA here.
         required: function() {
-          return ['payment_submitted', 'pending_verification', 'verified', 'rejected'].includes(this.status);
+          return ['payment_submitted', 'pending_verification', 'verified', 'rejected'].includes(this.status)
+            && !(this.gateway && this.gateway.paymentId);
         },
       },
       transactionRef: {
         type: String,
+        // Required for the manual (screenshot) flow; a gateway payment stores its own id.
         required: function() {
-          return ['payment_submitted', 'pending_verification', 'verified', 'rejected'].includes(this.status);
+          return ['payment_submitted', 'pending_verification', 'verified', 'rejected'].includes(this.status)
+            && !(this.gateway && this.gateway.paymentId);
         },
         trim: true,
         uppercase: true,
@@ -65,12 +68,31 @@ const paymentSchema = new mongoose.Schema(
       payerName: String,
       payerVPA: String,
     },
+    // Payment gateway (Razorpay) reference, used instead of the screenshot proof
+    gateway: {
+      provider: {
+        type: String,
+        enum: ['razorpay', null],
+        default: null,
+      },
+      orderId: String,
+      paymentId: String,
+      status: {
+        type: String,
+        enum: ['created', 'authorized', 'captured', 'failed', null],
+        default: null,
+      },
+      failureReason: String,
+      capturedAt: Date,
+    },
     // Screenshot Evidence
     screenshot: {
       url: {
         type: String,
+        // Not needed when the gateway already confirmed the payment.
         required: function() {
-          return ['payment_submitted', 'pending_verification', 'verified', 'rejected'].includes(this.status);
+          return ['payment_submitted', 'pending_verification', 'verified', 'rejected'].includes(this.status)
+            && !(this.gateway && this.gateway.paymentId);
         },
       },
       publicId: String,
@@ -150,6 +172,7 @@ paymentSchema.index({ lodge: 1, status: 1 });
 paymentSchema.index({ 'upi.transactionRef': 1 }, { unique: true, sparse: true });
 paymentSchema.index({ status: 1, createdAt: -1 });
 paymentSchema.index({ submittedAt: -1 });
+paymentSchema.index({ 'gateway.orderId': 1 }, { sparse: true });
 
 // Virtual for isPendingVerification
 paymentSchema.virtual('isPendingVerification').get(function () {
@@ -242,6 +265,67 @@ paymentSchema.methods.verify = async function (verifiedBy, notes = '') {
   const Settlement = mongoose.model('Settlement');
   await Settlement.createFromPayment(this);
 
+  return this.save();
+};
+
+// Method to confirm a payment the gateway reported as captured.
+// Does the same steps as verify(), but no admin is involved.
+paymentSchema.methods.markPaidByGateway = async function (gatewayPaymentId, gatewayStatus = 'captured') {
+  // Webhook and app callback can both arrive: do nothing the second time.
+  if (this.status === 'verified') {
+    return this;
+  }
+
+  this.gateway = {
+    ...(this.gateway || {}),
+    provider: 'razorpay',
+    paymentId: gatewayPaymentId,
+    status: gatewayStatus,
+    capturedAt: new Date(),
+  };
+  this.upi.transactionRef = gatewayPaymentId;
+  this.upi.transactionDate = new Date();
+  this.status = 'verified';
+  this.verification = {
+    verifiedAt: new Date(),
+    verifiedBy: null,
+    verificationNotes: 'Confirmed automatically by the payment gateway',
+    rejectionReason: null,
+  };
+
+  const Booking = mongoose.model('Booking');
+  await Booking.findByIdAndUpdate(this.booking, { status: 'confirmed' });
+
+  const RoomInventory = mongoose.model('RoomInventory');
+  const booking = await Booking.findById(this.booking).populate('roomCategory');
+  if (booking && booking.roomCategory) {
+    await RoomInventory.confirmReservationUnified(
+      booking.lodge,
+      booking.roomCategory._id,
+      booking.checkInDate,
+      booking.checkOutDate,
+      booking.rooms,
+      booking._id,
+      'online'
+    );
+  }
+
+  const Settlement = mongoose.model('Settlement');
+  await Settlement.createFromPayment(this);
+
+  return this.save();
+};
+
+// Method to record a payment the gateway reported as failed.
+paymentSchema.methods.markFailedByGateway = function (gatewayPaymentId, reason) {
+  this.gateway = {
+    ...(this.gateway || {}),
+    provider: 'razorpay',
+    paymentId: gatewayPaymentId || (this.gateway && this.gateway.paymentId),
+    status: 'failed',
+    failureReason: reason || 'Payment failed',
+  };
+  // Keep the payment open so the customer can try again.
   return this.save();
 };
 

@@ -49,6 +49,34 @@ router.get('/booking/:bookingId', authenticate, catchAsync(paymentController.get
 router.get('/booking/:bookingId/options', authenticate, catchAsync(paymentController.getPaymentOptions));
 
 /**
+ * @route POST /api/payments/webhook/razorpay
+ * @desc Gateway webhook: payment captured or failed (signature checked, no login)
+ * @access Public
+ */
+router.post('/webhook/razorpay', catchAsync(paymentController.gatewayWebhook));
+
+/**
+ * @route POST /api/payments/booking/:bookingId/gateway-order
+ * @desc Create a gateway order for the advance amount
+ * @access Private (Customer)
+ */
+router.post('/booking/:bookingId/gateway-order', authenticate, requireCustomer, catchAsync(paymentController.createGatewayOrder));
+
+/**
+ * @route GET /api/payments/booking/:bookingId/status
+ * @desc Payment and booking state to poll after the checkout closes
+ * @access Private (Customer, Lodge Owner, Admin)
+ */
+router.get('/booking/:bookingId/status', authenticate, catchAsync(paymentController.getGatewayStatus));
+
+/**
+ * @route POST /api/payments/gateway/verify
+ * @desc Confirm the payment from the signed checkout result
+ * @access Private (Customer)
+ */
+router.post('/gateway/verify', authenticate, requireCustomer, catchAsync(paymentController.verifyGatewayPayment));
+
+/**
  * @route POST /api/payments/:id/verify
  * @desc Verify or reject payment (Android app compatibility)
  * @access Private (Super Admin)
