@@ -59,7 +59,8 @@ const updateSettings = async (req, res) => {
     action: 'update_settings',
     actionCategory: 'settings',
     entityType: 'admin_settings',
-    entityId: 'global_settings',
+    // Audit rows need a real document id in entityId; the settings document is the target.
+    entityId: settings._id,
     description: 'Updated platform settings',
     metadata: { sections: Object.keys(req.body) },
     ip: req.ip,
@@ -99,7 +100,8 @@ const updateSettingsSection = async (req, res) => {
     action: 'update_settings_section',
     actionCategory: 'settings',
     entityType: 'admin_settings',
-    entityId: 'global_settings',
+    // Audit rows need a real document id in entityId; the settings document is the target.
+    entityId: settings._id,
     description: `Updated ${section} settings`,
     metadata: { section },
     ip: req.ip,
@@ -134,7 +136,8 @@ const uploadUpiQrCode = async (req, res) => {
     action: 'upload_upi_qr',
     actionCategory: 'settings',
     entityType: 'admin_settings',
-    entityId: 'global_settings',
+    // Audit rows need a real document id in entityId; the settings document is the target.
+    entityId: settings._id,
     description: 'Uploaded new UPI QR code',
     ip: req.ip,
   });
