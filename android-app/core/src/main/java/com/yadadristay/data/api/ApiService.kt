@@ -24,6 +24,12 @@ interface ApiService {
     @POST("auth/register")
     suspend fun register(@Body request: RegisterRequest): Response<ApiResponse<AuthResponse>>
 
+    @POST("auth/otp/request")
+    suspend fun requestOtp(@Body request: OtpRequestRequest): Response<ApiResponse<OtpRequestData>>
+
+    @POST("auth/otp/verify")
+    suspend fun verifyOtp(@Body request: OtpVerifyRequest): Response<ApiResponse<AuthResponse>>
+
     @POST("auth/refresh")
     suspend fun refreshToken(@Body request: RefreshTokenRequest): Response<ApiResponse<RefreshTokenResponse>>
 
@@ -168,6 +174,27 @@ interface ApiService {
         @Header("Authorization") authHeader: String,
         @Path("bookingId") bookingId: String
     ): Response<ApiResponse<PaymentOptions>>
+
+    /** Creates a gateway order for the advance amount. The server keeps the order id. */
+    @POST("payments/booking/{bookingId}/gateway-order")
+    suspend fun createGatewayOrder(
+        @Header("Authorization") authHeader: String,
+        @Path("bookingId") bookingId: String
+    ): Response<ApiResponse<GatewayOrder>>
+
+    /** Confirms the payment from the signed result the checkout returns. */
+    @POST("payments/gateway/verify")
+    suspend fun verifyGatewayPayment(
+        @Header("Authorization") authHeader: String,
+        @Body request: GatewayVerifyRequest
+    ): Response<ApiResponse<GatewayVerifyResult>>
+
+    /** Payment state to poll after the checkout closes. */
+    @GET("payments/booking/{bookingId}/status")
+    suspend fun getGatewayStatus(
+        @Header("Authorization") authHeader: String,
+        @Path("bookingId") bookingId: String
+    ): Response<ApiResponse<GatewayStatus>>
 
     @POST("payments/{paymentId}/verify")
     suspend fun verifyPayment(

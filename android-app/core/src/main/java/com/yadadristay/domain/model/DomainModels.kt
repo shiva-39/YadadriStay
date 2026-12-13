@@ -401,6 +401,26 @@ data class PaymentResponse(
     val message: String
 )
 
+/** A gateway order the checkout can open. */
+data class GatewayOrderInfo(
+    val keyId: String,
+    val orderId: String,
+    val amountPaise: Int,
+    val currency: String = "INR",
+    val customerName: String = "",
+    val customerContact: String = ""
+)
+
+/** What the server says about the payment for a booking. */
+data class GatewayStatusInfo(
+    val paid: Boolean = false,
+    val paymentStatus: String = "",
+    val gatewayStatus: String? = null,
+    val failureReason: String? = null,
+    val advanceAmount: Int = 0,
+    val bookingStatus: String = ""
+)
+
 enum class PaymentMethod {
     UPI,
     CARD,

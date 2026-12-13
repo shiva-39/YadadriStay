@@ -59,6 +59,34 @@ const rules = {
     body('password').notEmpty().withMessage('Password is required'),
   ],
 
+  otpRequest: [
+    body('phone')
+      .matches(/^[6-9]\d{9}$/)
+      .withMessage('Please provide a valid Indian phone number'),
+    body('purpose')
+      .optional()
+      .isIn(['login', 'register'])
+      .withMessage('Invalid OTP purpose'),
+  ],
+
+  otpVerify: [
+    body('phone')
+      .matches(/^[6-9]\d{9}$/)
+      .withMessage('Please provide a valid Indian phone number'),
+    body('code')
+      .matches(/^\d{6}$/)
+      .withMessage('Enter the 6 digit OTP'),
+    body('purpose')
+      .optional()
+      .isIn(['login', 'register'])
+      .withMessage('Invalid OTP purpose'),
+    body('fullName')
+      .if(body('purpose').equals('register'))
+      .trim()
+      .isLength({ min: 2, max: 100 })
+      .withMessage('Full name must be between 2 and 100 characters'),
+  ],
+
   refreshToken: [
     body('refreshToken').notEmpty().withMessage('Refresh token is required'),
   ],

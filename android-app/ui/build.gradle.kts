@@ -80,6 +80,9 @@ dependencies {
     // QR code drawing for the UPI pay screen (pure Java, no Google services)
     implementation("com.google.zxing:core:3.5.3")
 
+    // Razorpay checkout: the payment page with UPI apps and wallets
+    implementation("com.razorpay:checkout:1.6.40")
+
     // Accompanist
     val accompanistVersion = "0.32.0"
     implementation("com.google.accompanist:accompanist-systemuicontroller:$accompanistVersion")

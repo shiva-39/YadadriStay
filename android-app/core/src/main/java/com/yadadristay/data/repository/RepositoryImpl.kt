@@ -10,11 +10,15 @@ import com.yadadristay.domain.model.Review
 import com.yadadristay.domain.model.TransportRequest
 import com.yadadristay.domain.model.TransportRequestResponse
 import com.yadadristay.domain.model.AvailableRoom
+import com.yadadristay.domain.model.GatewayOrderInfo
+import com.yadadristay.domain.model.GatewayStatusInfo
 import com.yadadristay.domain.model.PaymentOptions
 import com.yadadristay.domain.model.UpiApp
 import com.yadadristay.domain.model.ReviewSummary
 import com.yadadristay.domain.repository.AuthRepository
 import com.yadadristay.domain.repository.AuthState
+import com.yadadristay.domain.repository.NotRegisteredException
+import com.yadadristay.domain.repository.OtpRequestInfo
 import com.yadadristay.domain.repository.AvailabilityInfo
 import com.yadadristay.domain.repository.BookingRepository
 import com.yadadristay.domain.repository.CalendarDayInfo
@@ -123,6 +127,63 @@ class AuthRepositoryImpl @Inject constructor(
             } else {
                 val error = response.body()?.message ?: "Registration failed"
                 Result.error(Exception(error))
+            }
+        } catch (e: Exception) {
+            Result.error(e)
+        }
+    }
+
+    override suspend fun requestOtp(phone: String, purpose: String): Result<OtpRequestInfo> {
+        return try {
+            val response = apiClient.apiService.requestOtp(
+                com.yadadristay.data.model.OtpRequestRequest(phone, purpose)
+            )
+            val body = response.body()
+            if (response.isSuccessful && body?.success == true && body.data != null) {
+                val data = body.data
+                Result.success(
+                    OtpRequestInfo(
+                        expiresInSeconds = data.expiresInSeconds,
+                        resendAfterSeconds = data.resendAfterSeconds,
+                        smsSent = data.smsSent,
+                        devCode = data.devCode
+                    )
+                )
+            } else if (response.code() == 404) {
+                val message = body?.message
+                    ?: "This mobile number is not registered. Please register first."
+                Result.error(NotRegisteredException(message))
+            } else {
+                Result.error(Exception(readErrorMessage(response)))
+            }
+        } catch (e: Exception) {
+            Result.error(e)
+        }
+    }
+
+    override suspend fun verifyOtp(
+        phone: String,
+        code: String,
+        purpose: String,
+        fullName: String?
+    ): Result<UserProfile> {
+        return try {
+            val response = apiClient.apiService.verifyOtp(
+                com.yadadristay.data.model.OtpVerifyRequest(phone, code, purpose, fullName)
+            )
+            val body = response.body()
+            if (response.isSuccessful && body?.success == true && body.data != null) {
+                val data = body.data
+                tokenManager.saveAuthData(data.accessToken, data.refreshToken, data.user)
+                val profile = UserProfile.fromApi(data.user)
+                _authState.value = AuthState.Authenticated(profile)
+                Result.success(profile)
+            } else if (response.code() == 404) {
+                val message = body?.message
+                    ?: "This mobile number is not registered. Please register first."
+                Result.error(NotRegisteredException(message))
+            } else {
+                Result.error(Exception(readErrorMessage(response)))
             }
         } catch (e: Exception) {
             Result.error(e)
@@ -555,6 +616,85 @@ class PaymentRepositoryImpl @Inject constructor(
                 ))
             } else {
                 Result.error(Exception(response.body()?.message ?: "Failed to load payment options"))
+            }
+        } catch (e: Exception) {
+            Result.error(e)
+        }
+    }
+
+    override suspend fun createGatewayOrder(bookingId: String): Result<GatewayOrderInfo> {
+        return try {
+            val response = apiClient.apiService.createGatewayOrder(authHeader, bookingId)
+            val body = response.body()
+            if (response.isSuccessful && body?.success == true) {
+                val data = body.data
+                    ?: return Result.error(Exception("The gateway order was not returned"))
+                Result.success(
+                    GatewayOrderInfo(
+                        keyId = data.keyId,
+                        orderId = data.orderId,
+                        amountPaise = data.amount,
+                        currency = data.currency.ifBlank { "INR" },
+                        customerName = data.prefill?.name.orEmpty(),
+                        customerContact = data.prefill?.contact.orEmpty()
+                    )
+                )
+            } else {
+                Result.error(Exception(body?.message ?: readErrorMessage(response)))
+            }
+        } catch (e: Exception) {
+            Result.error(e)
+        }
+    }
+
+    override suspend fun confirmGatewayPayment(
+        orderId: String,
+        paymentId: String,
+        signature: String
+    ): Result<GatewayStatusInfo> {
+        return try {
+            val response = apiClient.apiService.verifyGatewayPayment(
+                authHeader,
+                GatewayVerifyRequest(orderId = orderId, paymentId = paymentId, signature = signature)
+            )
+            val body = response.body()
+            if (response.isSuccessful && body?.success == true) {
+                val data = body.data
+                Result.success(
+                    GatewayStatusInfo(
+                        paid = data?.paymentStatus == "verified",
+                        paymentStatus = data?.paymentStatus.orEmpty(),
+                        gatewayStatus = if (data?.paymentStatus == "verified") "captured" else null,
+                        bookingStatus = data?.booking?.status.orEmpty()
+                    )
+                )
+            } else {
+                Result.error(Exception(body?.message ?: readErrorMessage(response)))
+            }
+        } catch (e: Exception) {
+            Result.error(e)
+        }
+    }
+
+    override suspend fun getGatewayStatus(bookingId: String): Result<GatewayStatusInfo> {
+        return try {
+            val response = apiClient.apiService.getGatewayStatus(authHeader, bookingId)
+            val body = response.body()
+            if (response.isSuccessful && body?.success == true) {
+                val data = body.data
+                    ?: return Result.error(Exception("Payment status was not returned"))
+                Result.success(
+                    GatewayStatusInfo(
+                        paid = data.paid,
+                        paymentStatus = data.paymentStatus,
+                        gatewayStatus = data.gatewayStatus,
+                        failureReason = data.failureReason,
+                        advanceAmount = data.advanceAmount,
+                        bookingStatus = data.bookingStatus
+                    )
+                )
+            } else {
+                Result.error(Exception(body?.message ?: readErrorMessage(response)))
             }
         } catch (e: Exception) {
             Result.error(e)

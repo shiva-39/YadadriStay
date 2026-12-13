@@ -154,6 +154,9 @@ dependencies {
     implementation("com.google.accompanist:accompanist-systemuicontroller:$accompanistVersion")
     implementation("com.google.accompanist:accompanist-permissions:$accompanistVersion")
 
+    // Razorpay checkout: MainActivity receives the payment result
+    implementation("com.razorpay:checkout:1.6.40")
+
     // Core module (contains ViewModels, Repositories, UseCases, etc.)
     implementation(project(":core"))
 

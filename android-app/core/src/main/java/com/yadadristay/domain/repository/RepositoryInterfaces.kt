@@ -16,12 +16,27 @@ import com.yadadristay.domain.model.TransportRequestUiModel
 import com.yadadristay.domain.model.ReviewSummary
 import com.yadadristay.domain.model.AvailableRoom
 import com.yadadristay.domain.model.PaymentOptions
+import com.yadadristay.domain.model.GatewayOrderInfo
+import com.yadadristay.domain.model.GatewayStatusInfo
 import com.yadadristay.domain.util.Result
 import kotlinx.coroutines.flow.Flow
+
+/** The mobile number has no account yet. The user must register first. */
+class NotRegisteredException(message: String) : Exception(message)
+
+/** What the server answered when it sent an OTP. */
+data class OtpRequestInfo(
+    val expiresInSeconds: Int,
+    val resendAfterSeconds: Int,
+    val smsSent: Boolean,
+    val devCode: String?
+)
 
 interface AuthRepository {
     suspend fun login(phone: String, password: String): Result<UserProfile>
     suspend fun register(request: RegisterRequest): Result<UserProfile>
+    suspend fun requestOtp(phone: String, purpose: String): Result<OtpRequestInfo>
+    suspend fun verifyOtp(phone: String, code: String, purpose: String, fullName: String?): Result<UserProfile>
     suspend fun logout()
     suspend fun refreshToken(): Result<String>
     fun getCurrentUser(): UserProfile?
@@ -78,6 +93,15 @@ interface PaymentRepository {
     suspend fun getPaymentDetail(paymentId: String): Result<PaymentInfo>
     suspend fun uploadPaymentScreenshot(paymentId: String, imagePath: String): Result<String>
     suspend fun getPaymentOptions(bookingId: String): Result<PaymentOptions>
+
+    /** Asks the server to create a gateway order for the advance amount. */
+    suspend fun createGatewayOrder(bookingId: String): Result<GatewayOrderInfo>
+
+    /** Confirms the payment from the signed checkout result. */
+    suspend fun confirmGatewayPayment(orderId: String, paymentId: String, signature: String): Result<GatewayStatusInfo>
+
+    /** Reads the payment state of a booking. */
+    suspend fun getGatewayStatus(bookingId: String): Result<GatewayStatusInfo>
 }
 
 data class PaymentRequest(

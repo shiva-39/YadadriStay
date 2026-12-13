@@ -186,6 +186,29 @@ data class AuthResponse(
     val token: String get() = accessToken
 }
 
+// OTP login (no password for customers)
+data class OtpRequestRequest(
+    @Json(name = "phone") val phone: String,
+    @Json(name = "purpose") val purpose: String = "login"
+)
+
+data class OtpVerifyRequest(
+    @Json(name = "phone") val phone: String,
+    @Json(name = "code") val code: String,
+    @Json(name = "purpose") val purpose: String = "login",
+    @Json(name = "fullName") val fullName: String? = null
+)
+
+data class OtpRequestData(
+    @Json(name = "phone") val phone: String = "",
+    @Json(name = "purpose") val purpose: String = "login",
+    @Json(name = "expiresInSeconds") val expiresInSeconds: Int = 300,
+    @Json(name = "resendAfterSeconds") val resendAfterSeconds: Int = 30,
+    @Json(name = "smsSent") val smsSent: Boolean = false,
+    @Json(name = "devMode") val devMode: Boolean = false,
+    @Json(name = "devCode") val devCode: String? = null
+)
+
 data class RefreshTokenRequest(
     @Json(name = "refreshToken") val refreshToken: String
 )
@@ -659,6 +682,50 @@ data class PaymentResponse(
     @Json(name = "paymentId") val paymentId: String = "",
     @Json(name = "status") val status: String = "",
     @Json(name = "message") val message: String = ""
+)
+
+/** POST /payments/booking/{bookingId}/gateway-order */
+data class GatewayOrder(
+    @Json(name = "provider") val provider: String = "",
+    @Json(name = "keyId") val keyId: String = "",
+    @Json(name = "orderId") val orderId: String = "",
+    @Json(name = "amount") val amount: Int = 0,
+    @Json(name = "advanceAmount") val advanceAmount: Int = 0,
+    @Json(name = "currency") val currency: String = "INR",
+    @Json(name = "bookingId") val bookingId: String = "",
+    @Json(name = "prefill") val prefill: GatewayPrefill? = null
+)
+
+data class GatewayPrefill(
+    @Json(name = "name") val name: String? = null,
+    @Json(name = "contact") val contact: String? = null
+)
+
+/** POST /payments/gateway/verify */
+data class GatewayVerifyRequest(
+    @Json(name = "razorpay_order_id") val orderId: String,
+    @Json(name = "razorpay_payment_id") val paymentId: String,
+    @Json(name = "razorpay_signature") val signature: String
+)
+
+data class GatewayVerifyResult(
+    @Json(name = "paymentStatus") val paymentStatus: String = "",
+    @Json(name = "booking") val booking: GatewayBooking? = null
+)
+
+data class GatewayBooking(
+    @Json(name = "bookingId") val bookingId: String = "",
+    @Json(name = "status") val status: String = ""
+)
+
+/** GET /payments/booking/{bookingId}/status */
+data class GatewayStatus(
+    @Json(name = "paymentStatus") val paymentStatus: String = "",
+    @Json(name = "gatewayStatus") val gatewayStatus: String? = null,
+    @Json(name = "failureReason") val failureReason: String? = null,
+    @Json(name = "advanceAmount") val advanceAmount: Int = 0,
+    @Json(name = "bookingStatus") val bookingStatus: String = "",
+    @Json(name = "paid") val paid: Boolean = false
 )
 
 // ---------------------------------------------------------------------------

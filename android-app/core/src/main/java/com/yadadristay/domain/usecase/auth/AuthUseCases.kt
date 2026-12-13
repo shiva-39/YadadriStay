@@ -38,16 +38,24 @@ class RegisterUseCase @Inject constructor(
 class SendOtpUseCase @Inject constructor(
     private val authRepository: AuthRepository
 ) {
-    operator suspend fun invoke(phoneOrEmail: String): Result<Unit> {
-        return Result.success(Unit)
+    operator suspend fun invoke(
+        phone: String,
+        purpose: String = "login"
+    ): Result<com.yadadristay.domain.repository.OtpRequestInfo> {
+        return authRepository.requestOtp(phone, purpose)
     }
 }
 
 class VerifyOtpUseCase @Inject constructor(
     private val authRepository: AuthRepository
 ) {
-    operator suspend fun invoke(phoneOrEmail: String, otp: String): Result<com.yadadristay.domain.model.UserProfile> {
-        return Result.error(Exception("OTP verification not implemented"))
+    operator suspend fun invoke(
+        phone: String,
+        otp: String,
+        purpose: String = "login",
+        fullName: String? = null
+    ): Result<com.yadadristay.domain.model.UserProfile> {
+        return authRepository.verifyOtp(phone, otp, purpose, fullName)
     }
 }
 

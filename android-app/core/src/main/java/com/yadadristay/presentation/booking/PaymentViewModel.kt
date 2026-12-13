@@ -3,41 +3,51 @@ package com.yadadristay.presentation.booking
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yadadristay.domain.model.PaymentOptions
+import com.yadadristay.domain.usecase.booking.ConfirmGatewayPaymentUseCase
+import com.yadadristay.domain.usecase.booking.CreateGatewayOrderUseCase
+import com.yadadristay.domain.usecase.booking.GetGatewayStatusUseCase
 import com.yadadristay.domain.usecase.booking.GetPaymentOptionsUseCase
-import com.yadadristay.domain.usecase.booking.InitiatePaymentUseCase
-import com.yadadristay.domain.usecase.booking.PaymentMethod
 import com.yadadristay.domain.util.Result
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+/**
+ * Drives the gateway payment:
+ * 1. create the order on the server,
+ * 2. open the checkout,
+ * 3. confirm the signed result,
+ * 4. poll the booking until the server says paid or failed.
+ */
 @HiltViewModel
 class PaymentViewModel @Inject constructor(
     private val getPaymentOptionsUseCase: GetPaymentOptionsUseCase,
-    private val initiatePaymentUseCase: InitiatePaymentUseCase
+    private val createGatewayOrderUseCase: CreateGatewayOrderUseCase,
+    private val confirmGatewayPaymentUseCase: ConfirmGatewayPaymentUseCase,
+    private val getGatewayStatusUseCase: GetGatewayStatusUseCase
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PaymentUiState())
     val uiState: StateFlow<PaymentUiState> = _uiState
 
     fun loadPaymentOptions(bookingId: String) {
-        // Keep the booking id: it is required to submit the payment afterwards.
         _uiState.value = _uiState.value.copy(bookingId = bookingId, isLoading = true, errorMessage = null)
 
         viewModelScope.launch {
             val result = getPaymentOptionsUseCase(bookingId)
-
             _uiState.value = _uiState.value.copy(isLoading = false)
 
             when (result) {
                 is Result.Success -> {
                     _uiState.value = _uiState.value.copy(
                         paymentOptions = toPaymentOptionsUiModel(result.data),
-                        upiQRCode = result.data.qrCodeUrl,
-                        upiId = _uiState.value.upiId.ifBlank { result.data.upiId }
+                        upiId = result.data.upiId
                     )
+                    // A payment may already be complete, for example after a webhook.
+                    refreshStatus(attempts = 1, delayMs = 0)
                 }
                 is Result.Error -> {
                     _uiState.value = _uiState.value.copy(errorMessage = result.exception.message)
@@ -46,77 +56,167 @@ class PaymentViewModel @Inject constructor(
         }
     }
 
-    fun selectPaymentMethod(method: com.yadadristay.presentation.booking.PaymentMethod) {
-        _uiState.value = _uiState.value.copy(selectedPaymentMethod = method, errorMessage = null)
+    /** Creates the order and hands the checkout details to the screen. */
+    fun startGatewayPayment() {
+        val state = _uiState.value
+        val bookingId = state.bookingId ?: return
+        if (state.isProcessing) return
+
+        _uiState.value = state.copy(
+            isProcessing = true,
+            errorMessage = null,
+            statusMessage = "Creating your payment order..."
+        )
+
+        viewModelScope.launch {
+            when (val result = createGatewayOrderUseCase(bookingId)) {
+                is Result.Success -> {
+                    val order = result.data
+                    if (order.keyId.isBlank() || order.orderId.isBlank()) {
+                        _uiState.value = _uiState.value.copy(
+                            isProcessing = false,
+                            statusMessage = null,
+                            errorMessage = "The payment gateway is not ready yet. Please try again later."
+                        )
+                    } else {
+                        _uiState.value = _uiState.value.copy(
+                            isProcessing = false,
+                            statusMessage = null,
+                            checkout = GatewayCheckoutUiModel(
+                                keyId = order.keyId,
+                                orderId = order.orderId,
+                                amountPaise = order.amountPaise,
+                                currency = order.currency,
+                                customerName = order.customerName,
+                                customerContact = order.customerContact,
+                                description = "Advance for booking"
+                            )
+                        )
+                    }
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isProcessing = false,
+                        statusMessage = null,
+                        errorMessage = result.exception.message
+                            ?: "The payment gateway is not active. Please try again later."
+                    )
+                }
+            }
+        }
     }
 
-    fun onUpiIdChange(value: String) {
-        _uiState.value = _uiState.value.copy(upiId = value, errorMessage = null)
+    /** The screen has opened the checkout, so the request is used up. */
+    fun onCheckoutOpened() {
+        _uiState.value = _uiState.value.copy(checkout = null)
     }
 
-    fun onTransactionRefChange(value: String) {
-        _uiState.value = _uiState.value.copy(transactionRef = value, errorMessage = null)
+    /** The checkout returned a signed result: confirm it on the server. */
+    fun onCheckoutSuccess(paymentId: String?, orderId: String?, signature: String?) {
+        val bookingId = _uiState.value.bookingId
+
+        if (paymentId.isNullOrBlank() || orderId.isNullOrBlank() || signature.isNullOrBlank()) {
+            // No signed result: ask the server for the truth instead of guessing.
+            _uiState.value = _uiState.value.copy(
+                isProcessing = true,
+                errorMessage = null,
+                statusMessage = "Checking your payment..."
+            )
+            viewModelScope.launch { refreshStatus(attempts = 8) }
+            return
+        }
+
+        _uiState.value = _uiState.value.copy(
+            isProcessing = true,
+            errorMessage = null,
+            statusMessage = "Checking your payment..."
+        )
+
+        viewModelScope.launch {
+            if (bookingId == null) {
+                _uiState.value = _uiState.value.copy(isProcessing = false, statusMessage = null)
+                return@launch
+            }
+            when (val result = confirmGatewayPaymentUseCase(orderId, paymentId, signature)) {
+                is Result.Success -> {
+                    if (result.data.paid) {
+                        markPaid()
+                    } else {
+                        refreshStatus(attempts = 8)
+                    }
+                }
+                is Result.Error -> {
+                    // The webhook may still confirm it, so check the booking before failing.
+                    refreshStatus(attempts = 8, fallbackMessage = result.exception.message)
+                }
+            }
+        }
     }
 
-    fun onScreenshotSelected(path: String) {
-        _uiState.value = _uiState.value.copy(screenshotPath = path, errorMessage = null)
+    /** The checkout closed with an error or the customer left it. */
+    fun onCheckoutFailed(description: String?) {
+        _uiState.value = _uiState.value.copy(
+            isProcessing = true,
+            statusMessage = "Checking your payment..."
+        )
+        viewModelScope.launch {
+            refreshStatus(
+                attempts = 6,
+                fallbackMessage = description?.takeIf { it.isNotBlank() }
+                    ?: "Payment was not completed. No money was taken. Please try again."
+            )
+        }
+    }
+
+    /** Waits for the server to report the final state, then shows success or failure. */
+    private suspend fun refreshStatus(attempts: Int = 8, delayMs: Long = 2_000L, fallbackMessage: String? = null) {
+        val bookingId = _uiState.value.bookingId ?: run {
+            _uiState.value = _uiState.value.copy(isProcessing = false, statusMessage = null)
+            return
+        }
+
+        repeat(attempts.coerceAtLeast(1)) { attempt ->
+            when (val result = getGatewayStatusUseCase(bookingId)) {
+                is Result.Success -> {
+                    val status = result.data
+                    if (status.paid) {
+                        markPaid()
+                        return
+                    }
+                    if (status.gatewayStatus == "failed") {
+                        fail(status.failureReason ?: fallbackMessage ?: "Payment failed. Please try again.")
+                        return
+                    }
+                }
+                is Result.Error -> {
+                    // Keep polling: the network may be slow right after the checkout.
+                }
+            }
+            if (attempt < attempts - 1 && delayMs > 0) delay(delayMs)
+        }
+
+        fail(fallbackMessage ?: "Payment was not completed. No money was taken. Please try again.")
+    }
+
+    private fun markPaid() {
+        _uiState.value = _uiState.value.copy(
+            isProcessing = false,
+            statusMessage = null,
+            errorMessage = null,
+            paymentSubmitted = true
+        )
+    }
+
+    private fun fail(message: String) {
+        _uiState.value = _uiState.value.copy(
+            isProcessing = false,
+            statusMessage = null,
+            errorMessage = message
+        )
     }
 
     fun clearError() {
         _uiState.value = _uiState.value.copy(errorMessage = null)
-    }
-
-    fun initiatePayment() {
-        val state = _uiState.value
-        val options = state.paymentOptions ?: return
-        val bookingId = state.bookingId ?: return
-
-        // The API rejects a payment without the payer's UPI details and proof.
-        if (state.upiId.isBlank()) {
-            _uiState.value = state.copy(errorMessage = "Enter the UPI ID you paid from")
-            return
-        }
-        if (state.transactionRef.isBlank()) {
-            _uiState.value = state.copy(errorMessage = "Enter the UPI transaction reference")
-            return
-        }
-        if (state.screenshotPath.isNullOrBlank()) {
-            _uiState.value = state.copy(errorMessage = "Attach the payment screenshot")
-            return
-        }
-
-        _uiState.value = state.copy(isProcessing = true, errorMessage = null)
-
-        viewModelScope.launch {
-            val domainMethod = toDomainPaymentMethod(state.selectedPaymentMethod)
-            val result = initiatePaymentUseCase(
-                bookingId = bookingId,
-                paymentMethod = domainMethod,
-                amount = options.advanceAmount.toDouble(),
-                upiId = state.upiId,
-                transactionId = state.transactionRef,
-                screenshot = state.screenshotPath
-            )
-
-            _uiState.value = _uiState.value.copy(isProcessing = false)
-
-            when (result) {
-                is Result.Success -> {
-                    _uiState.value = _uiState.value.copy(
-                        paymentSubmitted = true,
-                        successMessage = "Payment submitted. It will be verified by the lodge owner."
-                    )
-                }
-                is Result.Error -> {
-                    _uiState.value = _uiState.value.copy(errorMessage = result.exception.message)
-                }
-            }
-        }
-    }
-
-    private fun toDomainPaymentMethod(ui: com.yadadristay.presentation.booking.PaymentMethod): PaymentMethod = when (ui) {
-        com.yadadristay.presentation.booking.PaymentMethod.UPI -> PaymentMethod.UPI
-        com.yadadristay.presentation.booking.PaymentMethod.WALLET -> PaymentMethod.WALLET
     }
 
     private fun toPaymentOptionsUiModel(options: PaymentOptions): PaymentOptionsUiModel = PaymentOptionsUiModel(
@@ -130,17 +230,25 @@ class PaymentViewModel @Inject constructor(
 
 data class PaymentUiState(
     val paymentOptions: PaymentOptionsUiModel? = null,
-    val selectedPaymentMethod: com.yadadristay.presentation.booking.PaymentMethod = com.yadadristay.presentation.booking.PaymentMethod.UPI,
-    val upiQRCode: String? = null,
     val isLoading: Boolean = false,
     val isProcessing: Boolean = false,
+    val statusMessage: String? = null,
     val errorMessage: String? = null,
-    val successMessage: String? = null,
     val paymentSubmitted: Boolean = false,
     val bookingId: String? = null,
     val upiId: String = "",
-    val transactionRef: String = "",
-    val screenshotPath: String? = null
+    /** Set for one moment: the screen opens the checkout and then clears it. */
+    val checkout: GatewayCheckoutUiModel? = null
+)
+
+data class GatewayCheckoutUiModel(
+    val keyId: String,
+    val orderId: String,
+    val amountPaise: Int,
+    val currency: String = "INR",
+    val customerName: String = "",
+    val customerContact: String = "",
+    val description: String = ""
 )
 
 data class PaymentOptionsUiModel(
@@ -148,26 +256,10 @@ data class PaymentOptionsUiModel(
     val advanceAmount: Int = 0,
     val upiId: String = "",
     val qrCodeUrl: String = "",
-    val upiApps: List<UpiAppUiModel> = listOf(
-        UpiAppUiModel("GPay", "🇮🇳"),
-        UpiAppUiModel("PhonePe", "📱"),
-        UpiAppUiModel("Paytm", "💰"),
-        UpiAppUiModel("BHIM", "🏺")
-    )
+    val upiApps: List<UpiAppUiModel> = emptyList()
 )
 
 data class UpiAppUiModel(
     val name: String,
     val icon: String
 )
-
-enum class PaymentMethod {
-    UPI,
-    WALLET;
-
-    val displayName: String
-        get() = when (this) {
-            UPI -> "UPI"
-            WALLET -> "Wallet"
-        }
-}

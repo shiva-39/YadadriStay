@@ -18,9 +18,9 @@ object Constants {
     private const val NGROK_BASE_URL = "https://required-primary-yellow-auckland.trycloudflare.com/api/"
     private const val NGROK_IMAGE_BASE_URL = "https://required-primary-yellow-auckland.trycloudflare.com"
 
-    // Production (HTTPS) - the Node backend deployed on Railway.
-    private const val PROD_BASE_URL = "https://backend-production-befdb2c7.up.railway.app/api/"
-    private const val PROD_IMAGE_BASE_URL = "https://backend-production-befdb2c7.up.railway.app"
+    // Production (HTTPS) - the Node backend deployed on Render.
+    private const val PROD_BASE_URL = "https://yadadri-stay-backend.onrender.com/api/"
+    private const val PROD_IMAGE_BASE_URL = "https://yadadri-stay-backend.onrender.com"
 
     // Chosen by the build variant (see core/build.gradle.kts): debug talks to the local
     // backend, release to PROD_BASE_URL, so a release APK can never point at a dev machine.

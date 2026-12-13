@@ -3,6 +3,8 @@ package com.yadadristay.domain.usecase.booking
 import com.yadadristay.domain.model.BookingDetail
 import com.yadadristay.domain.model.BookingForReview
 import com.yadadristay.domain.model.BookingSummary
+import com.yadadristay.domain.model.GatewayOrderInfo
+import com.yadadristay.domain.model.GatewayStatusInfo
 import com.yadadristay.domain.model.PaymentOptions
 import com.yadadristay.domain.repository.BookingRepository
 import com.yadadristay.domain.repository.CreateBookingRequest
@@ -151,6 +153,33 @@ class InitiatePaymentUseCase @Inject constructor(
             screenshot = screenshot
         )
         return paymentRepository.createPayment(request)
+    }
+}
+
+/** Creates the gateway order that the checkout screen opens. */
+class CreateGatewayOrderUseCase @Inject constructor(
+    private val paymentRepository: PaymentRepository
+) {
+    operator suspend fun invoke(bookingId: String): Result<GatewayOrderInfo> {
+        return paymentRepository.createGatewayOrder(bookingId)
+    }
+}
+
+/** Confirms the payment with the signature the checkout returned. */
+class ConfirmGatewayPaymentUseCase @Inject constructor(
+    private val paymentRepository: PaymentRepository
+) {
+    operator suspend fun invoke(orderId: String, paymentId: String, signature: String): Result<GatewayStatusInfo> {
+        return paymentRepository.confirmGatewayPayment(orderId, paymentId, signature)
+    }
+}
+
+/** Reads the payment state of a booking after the checkout closes. */
+class GetGatewayStatusUseCase @Inject constructor(
+    private val paymentRepository: PaymentRepository
+) {
+    operator suspend fun invoke(bookingId: String): Result<GatewayStatusInfo> {
+        return paymentRepository.getGatewayStatus(bookingId)
     }
 }
 

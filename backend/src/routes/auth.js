@@ -8,6 +8,7 @@ const { body } = require('express-validator');
 const router = express.Router();
 
 const authController = require('../controllers/authController');
+const otpController = require('../controllers/otpController');
 const { authenticate } = require('../middleware/auth');
 const { handleValidation, rules } = require('../middleware/validation');
 const { catchAsync } = require('../middleware/errorHandler');
@@ -25,6 +26,20 @@ router.post('/register', rules.register, handleValidation, catchAsync(authContro
  * @access Public
  */
 router.post('/login', rules.login, handleValidation, catchAsync(authController.login));
+
+/**
+ * @route POST /api/auth/otp/request
+ * @desc Send a 6 digit login OTP to a mobile number
+ * @access Public
+ */
+router.post('/otp/request', rules.otpRequest, handleValidation, catchAsync(otpController.requestOtp));
+
+/**
+ * @route POST /api/auth/otp/verify
+ * @desc Check the OTP and log in, or register a new customer
+ * @access Public
+ */
+router.post('/otp/verify', rules.otpVerify, handleValidation, catchAsync(otpController.verifyOtp));
 
 /**
  * @route POST /api/auth/refresh

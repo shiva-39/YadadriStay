@@ -27,7 +27,13 @@ const userSchema = new mongoose.Schema(
     },
     password: {
       type: String,
-      required: [true, 'Password is required'],
+      // Customers log in with an OTP, so they need no password.
+      required: [
+        function () {
+          return this.role !== 'customer';
+        },
+        'Password is required',
+      ],
       minlength: [8, 'Password must be at least 8 characters'],
       select: false, // Don't include in queries by default
     },
@@ -157,6 +163,10 @@ userSchema.statics.findByCredentials = async function (phone, password) {
 
   if (!user.isActive) {
     throw new UnauthorizedError('Account is deactivated');
+  }
+
+  if (!user.password) {
+    throw new UnauthorizedError('This account does not use a password. Please log in with your mobile number and OTP.');
   }
 
   const isMatch = await user.comparePassword(password);

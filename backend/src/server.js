@@ -146,6 +146,8 @@ if (!disableRateLimit) {
   });
   app.use('/api/auth/login', authLimiter);
   app.use('/api/auth/register', authLimiter);
+  app.use('/api/auth/otp/request', authLimiter);
+  app.use('/api/auth/otp/verify', authLimiter);
 }
 
 // Logging
