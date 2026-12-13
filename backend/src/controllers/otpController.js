@@ -87,7 +87,7 @@ const requestOtp = async (req, res) => {
     throw new TooManyRequestsError('Too many OTP requests for this number. Please try again after an hour.');
   }
 
-  const { code, ttlSeconds } = await Otp.issue({ phone, purpose, requestIp: req.ip });
+  const { otp, code, ttlSeconds } = await Otp.issue({ phone, purpose, requestIp: req.ip });
 
   const data = {
     phone,
@@ -98,7 +98,13 @@ const requestOtp = async (req, res) => {
   };
 
   if (sms.isConfigured()) {
-    await sms.sendOtp(phone, code);
+    try {
+      await sms.sendOtp(phone, code);
+    } catch (error) {
+      // No SMS means no usable code, so do not leave one pending.
+      await Otp.deleteOne({ _id: otp._id });
+      throw error;
+    }
     data.smsSent = true;
   } else if (isDevMode()) {
     // Only when SMS_DEV_MODE=true: no SMS provider is set, so log the code.
