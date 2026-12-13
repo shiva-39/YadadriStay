@@ -47,7 +47,8 @@ class PaymentViewModel @Inject constructor(
                         upiId = result.data.upiId
                     )
                     // A payment may already be complete, for example after a webhook.
-                    refreshStatus(attempts = 1, delayMs = 0)
+                    // Only a paid result matters here; an unpaid booking is not a failure.
+                    refreshStatus(attempts = 1, delayMs = 0, quiet = true)
                 }
                 is Result.Error -> {
                     _uiState.value = _uiState.value.copy(errorMessage = result.exception.message)
@@ -169,7 +170,12 @@ class PaymentViewModel @Inject constructor(
     }
 
     /** Waits for the server to report the final state, then shows success or failure. */
-    private suspend fun refreshStatus(attempts: Int = 8, delayMs: Long = 2_000L, fallbackMessage: String? = null) {
+    private suspend fun refreshStatus(
+        attempts: Int = 8,
+        delayMs: Long = 2_000L,
+        fallbackMessage: String? = null,
+        quiet: Boolean = false
+    ) {
         val bookingId = _uiState.value.bookingId ?: run {
             _uiState.value = _uiState.value.copy(isProcessing = false, statusMessage = null)
             return
@@ -184,7 +190,11 @@ class PaymentViewModel @Inject constructor(
                         return
                     }
                     if (status.gatewayStatus == "failed") {
-                        fail(status.failureReason ?: fallbackMessage ?: "Payment failed. Please try again.")
+                        if (!quiet) {
+                            fail(status.failureReason ?: fallbackMessage ?: "Payment failed. Please try again.")
+                        } else {
+                            _uiState.value = _uiState.value.copy(isProcessing = false, statusMessage = null)
+                        }
                         return
                     }
                 }
@@ -195,6 +205,11 @@ class PaymentViewModel @Inject constructor(
             if (attempt < attempts - 1 && delayMs > 0) delay(delayMs)
         }
 
+        if (quiet) {
+            // Just checking: no payment attempt was made, so nothing to report.
+            _uiState.value = _uiState.value.copy(isProcessing = false, statusMessage = null)
+            return
+        }
         fail(fallbackMessage ?: "Payment was not completed. No money was taken. Please try again.")
     }
 

@@ -94,6 +94,57 @@ android {
     }
 }
 
+// The screens use hardcoded string ids (StringResIds.kt). Adding any resource can move
+// them, so the build compares the constants with the merged R.txt and fails on a drift.
+val checkStringResIds by tasks.registering {
+    group = "verification"
+    description = "Fails when StringResIds.kt does not match the merged resources."
+
+    doLast {
+        val rTxt = listOf(
+            layout.buildDirectory.file("intermediates/runtime_symbol_list/release/processReleaseResources/R.txt").get().asFile,
+            layout.buildDirectory.file("intermediates/runtime_symbol_list/debug/processDebugResources/R.txt").get().asFile
+        ).firstOrNull { it.exists() }
+        if (rTxt == null) {
+            logger.warn("checkStringResIds: no merged R.txt yet, check skipped")
+            return@doLast
+        }
+
+        val idsFile = rootProject.file("ui/src/main/java/com/yadadristay/presentation/components/StringResIds.kt")
+        val merged = Regex("""int string (\w+) (0x[0-9A-Fa-f]{8})""")
+            .findAll(rTxt.readText())
+            .associate { it.groupValues[1] to it.groupValues[2].lowercase() }
+
+        val constants = Regex("""const val (\w+) = (0x[0-9A-Fa-f]{8})""")
+            .findAll(idsFile.readText())
+            .toList()
+
+        val drifts = constants.mapNotNull { match ->
+            val name = match.groupValues[1]
+            val expected = merged[name] ?: return@mapNotNull "$name: not in R.txt"
+            val current = match.groupValues[2].lowercase()
+            if (current != expected) "$name: has $current, should be $expected" else null
+        }
+
+        if (drifts.isNotEmpty()) {
+            throw GradleException(
+                "StringResIds.kt is out of date: ${drifts.size} of ${constants.size} ids drifted.\n" +
+                    drifts.take(10).joinToString("\n") +
+                    "\n\nRun 'python refresh_str_ids.py' in android-app/ and build again."
+            )
+        }
+        logger.lifecycle("checkStringResIds: ${constants.size} ids match the resources")
+    }
+}
+
+// The constants are checked after the resources are merged, and before the APK is packed.
+tasks.matching { it.name == "assembleRelease" || it.name == "assembleDebug" }.configureEach {
+    dependsOn(checkStringResIds)
+}
+checkStringResIds {
+    mustRunAfter("processReleaseResources", "processDebugResources")
+}
+
 dependencies {
     // Core Android
     val coreKtx = "1.13.1"

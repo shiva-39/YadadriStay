@@ -410,7 +410,7 @@ fun SummaryItem(
 ) {
     Column(
         modifier = modifier
-            .padding(8.dp)
+            .padding(horizontal = 4.dp, vertical = 8.dp)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(8.dp)),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -421,15 +421,18 @@ fun SummaryItem(
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(20.dp)
         )
+        // One line each: four boxes share the width, so the text must stay short.
         Text(
             text = label,
-            fontSize = 11.sp,
+            fontSize = 10.sp,
+            maxLines = 1,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
         Text(
             text = value,
-            fontSize = 14.sp,
+            fontSize = 13.sp,
+            maxLines = 1,
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center

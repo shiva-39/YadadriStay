@@ -43,6 +43,14 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
     }
 
     override fun onPaymentError(code: Int, response: String?, paymentData: PaymentData?) {
-        RazorpayCheckout.onError?.invoke(response ?: "The payment did not go through.")
+        // The checkout sends a JSON blob. Show a plain sentence, and let the app
+        // use its own message when the checkout has nothing readable.
+        val description = runCatching {
+            org.json.JSONObject(response.orEmpty())
+                .optJSONObject("error")
+                ?.optString("description")
+                ?.takeIf { it.isNotBlank() && it != "undefined" }
+        }.getOrNull()
+        RazorpayCheckout.onError?.invoke(description)
     }
 }

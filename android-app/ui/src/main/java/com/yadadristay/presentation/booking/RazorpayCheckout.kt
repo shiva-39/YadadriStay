@@ -52,7 +52,17 @@ object RazorpayCheckout {
                     }
                 )
                 // The customer pays by UPI or a wallet; cards and net banking stay off.
-                put("method", JSONObject().apply { put("upi", true); put("wallet", true); put("card", false); put("netbanking", false) })
+                put(
+                    "method",
+                    JSONObject().apply {
+                        put("upi", true)
+                        put("wallet", true)
+                        put("card", false)
+                        put("netbanking", false)
+                        put("emi", false)
+                        put("paylater", false)
+                    }
+                )
             }
 
             razorpay.open(activity, options)
