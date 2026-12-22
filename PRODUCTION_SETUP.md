@@ -1,62 +1,82 @@
 # Yadadri Stay - Production Setup
 
-Checked on 20 Dec 2026.
+Checked on 22 Dec 2026.
 
-## What is ready
+## Live services
 
-- Customer web, Owner web and Admin web builds pass. Production builds use
-  `https://yadadri-stay-backend.onrender.com/api` by default (or `VITE_API_URL`).
-- Each web app has `vercel.json` SPA rewrites, so page refresh works on any route.
-- Android release uses TLS URL `https://yadadri-stay-backend.onrender.com/api/`.
-- Signed Android release build passes with `821` string ids matching the resources:
+- Backend API (Render, Docker): `https://yadadri-stay-backend.onrender.com`
+  - `GET /health` returns 200.
+  - `GET /api/sync/state` returns 200, so live sync is running.
+  - Commit `6f297a3` is deployed (includes the Home date carry fix, live sync,
+    booking number notifications and OTP login).
+- Customer web: `https://yadadri-stay-customer.onrender.com`
+- Owner web: `https://yadadri-stay-owner.onrender.com`
+- Admin web: `https://yadadri-stay-admin.onrender.com`
+  - All three are Render static sites built from this repo (folders
+    `customer-web`, `owner-web`, `admin-web`), with a rewrite to `index.html`
+    so page refresh works on every route.
+  - Each production build points to the Render backend API.
+  - CORS on the backend allows these three origins (and the older Vercel URLs).
+- Android release (built 22 Dec 2026, signed with the release key):
   - APK: `android-app/app/build/outputs/apk/release/app-release.apk`
   - AAB for Play Store: `android-app/app/build/outputs/bundle/release/app-release.aab`
-- Backend live checks on `https://yadadri-stay-backend.onrender.com`:
-  - `/health` returns 200.
-  - `/api/sync/state` returns 404, `/api/auth/login` returns 401.
-  - This means the Render service is still running the old backend. Redeploy the
-    current `backend` code before launch.
-- `https://yadadri-stay-customer.vercel.app`,
-  `https://yadadri-stay-admin.vercel.app` and
-  `https://yadadri-stay-owner.vercel.app` returned 404 during the check.
+  - Release build points to `https://yadadri-stay-backend.onrender.com/api/`.
 
-## Steps before launch
+## Render environment variables (backend)
 
-1. Deploy the current backend to Render (blueprint: `render.yaml`, Dockerfile:
-   `backend/Dockerfile`). The service has `autoDeploy: true`, so a push to the
-   Render branch redeploys it.
-2. Set these Render environment variables:
-   - `MONGODB_URI`, `JWT_SECRET`, `JWT_REFRESH_SECRET`
-   - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`
-   - `SENT_API_KEY`, `SENT_OTP_TEMPLATE_ID` (real Sent API SMS key and template id;
-     do not set `SMS_DEV_MODE` in production)
-   - `ADMIN_DASHBOARD_URL`, `OWNER_DASHBOARD_URL`, `CUSTOMER_WEB_URL` (exact
-     production web origins, no trailing slash)
-   - `API_BASE_URL=https://yadadri-stay-backend.onrender.com/api`
-   - Optional online payments: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`,
-     `RAZORPAY_WEBHOOK_SECRET`
-   - `NODE_ENV=production`, `RATE_LIMIT_MAX_REQUESTS=300`,
-     `AUTH_RATE_LIMIT_MAX_REQUESTS=50` (already in `render.yaml`)
-3. Deploy the three web apps to Vercel from their folders:
-   - `customer-web` -> project `yadadri-stay-customer`
-   - `admin-web` -> project `yadadri-stay-admin`
-   - `owner-web` -> project `yadadri-stay-owner`
-   - Set `VITE_API_URL=https://yadadri-stay-backend.onrender.com/api` in Vercel
-     (or leave unset; production builds default to this URL).
-   - Put the final Vercel/custom domains into the Render CORS variables above.
-4. After backend redeploy, check:
-   - `GET /api/sync/state` returns 200.
-   - OTP request on the live site sends the SMS and login works for admin, owner
-     and customer.
-   - Create/upload a lodge photo and payment screenshot, approve them in admin,
-     and confirm the owner/customer pages update live.
-5. Upload `app-release.aab` to Play Console. Keep
-   `android-app/keystore.properties`, `android-app/keystore/yadadristay-release.jks`
-   and `android-app/app/google-services.json` safe; the same signing key is
-   needed for every future update.
+Set on the Render service:
 
-## Local development
+- `NODE_ENV=production`, `API_BASE_URL`, `MONGODB_URI`
+- `JWT_SECRET`, `JWT_REFRESH_SECRET` (new strong random values set on 22 Dec;
+  old sessions are logged out)
+- `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`
+- `SENT_API_KEY`, `SENT_OTP_TEMPLATE_ID`, `SENT_OTP_TEMPLATE_PARAM` (no
+  `SMS_DEV_MODE` in production)
+- `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`
+  (currently TEST mode keys)
+- `ADMIN_DASHBOARD_URL`, `OWNER_DASHBOARD_URL`, `CUSTOMER_WEB_URL`
+- `RATE_LIMIT_MAX_REQUESTS=300`, `AUTH_RATE_LIMIT_MAX_REQUESTS=50`,
+  `DISABLE_RATE_LIMIT=false`
 
-`admin-web/.env.development` and `owner-web/.env.development` point to
-`http://localhost:5000/api`. Production builds do not use them. Copy
-`.env.example` in each web folder when setting a custom API URL.
+Render did not auto-deploy on the last push. Use the Render CLI:
+
+```
+render deploys create srv-dcdni1uk1f9s73999i40 --wait
+```
+
+Or redeploy the three static sites the same way:
+
+```
+render deploys create srv-dcl3j3bl550s7387vg1g --wait   # customer
+render deploys create srv-dcl3jcvavr4c73edcrfg --wait   # owner
+render deploys create srv-dcl3jdegekts73c8kmr0 --wait   # admin
+```
+
+## Still needed before real customers and real money
+
+1. Replace the demo data in the production database. It still holds the seed
+   data: 3 demo lodges with stock photos, demo owner `9988776655` with UPI
+   `rajeshkumar@upi`, demo customer `9876543211`, and 5 test bookings/payments.
+   Add the real lodges, rooms, real owner UPI IDs and real admin phone before
+   opening to the public.
+2. Change the super admin phone from the seed number `9876543210` to your own
+   number. With OTP login, whoever owns that phone number gets admin access.
+3. Razorpay is in TEST mode. Real-time online payments need LIVE keys from the
+   Razorpay dashboard (KYC done), then set `RAZORPAY_KEY_ID`,
+   `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` on Render. Set the
+   Razorpay webhook URL to
+   `https://yadadri-stay-backend.onrender.com/api/payments/webhook/razorpay`.
+   Until then, payments use the manual UPI screenshot flow with admin approval.
+4. Set a real platform UPI ID (Admin web -> Settings -> UPI, or `UPI_VPA` on
+   Render). Without it, payments fall back to the lodge owner's UPI ID.
+5. Send one real OTP from the live site to confirm the Sent API SMS template
+   delivers. This check was not run to avoid sending SMS to the demo numbers.
+6. Upload `app-release.aab` to the Play Console, then release it.
+
+## Local notes
+
+- `admin-web/.env.development` and `owner-web/.env.development` point to
+  `http://localhost:5000/api`; production builds do not use them.
+- Local uploads go under `backend/uploads/` and are ignored by git.
+- The Vercel deploy job in the old CI workflow failed because the Vercel token
+  was not valid, so the workflow now only runs backend tests and web builds.

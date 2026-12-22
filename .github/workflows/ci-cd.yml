@@ -1,4 +1,4 @@
-name: CI/CD Pipeline
+name: CI
 
 on:
   push:
@@ -18,17 +18,17 @@ jobs:
         working-directory: ./backend
     steps:
       - uses: actions/checkout@v4
-      
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
           cache-dependency-path: backend/package-lock.json
-      
+
       - name: Install dependencies
         run: npm ci
-      
+
       - name: Run tests
         run: npm test
         env:
@@ -47,96 +47,18 @@ jobs:
         working-directory: ./${{ matrix.app }}
     steps:
       - uses: actions/checkout@v4
-      
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
           cache-dependency-path: ${{ matrix.app }}/package-lock.json
-      
+
       - name: Install dependencies
         run: npm ci
-      
+
       - name: Build
         run: npm run build
         env:
           VITE_API_URL: https://yadadri-stay-backend.onrender.com/api
-
-  # ==================== DEPLOY TO VERCEL (on master) ====================
-  deploy-vercel:
-    needs: [backend-tests, frontend-builds]
-    if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      
-      - name: Install Vercel CLI
-        run: npm install -g vercel@latest
-      
-      - name: Deploy Customer Web
-        run: |
-          cd customer-web
-          vercel --token=${{ secrets.VERCEL_TOKEN }} --prod --yes \
-            --scope=${{ secrets.VERCEL_ORG_ID }} \
-            --project=yadadri-stay-customer
-      
-      - name: Deploy Admin Web
-        run: |
-          cd admin-web
-          vercel --token=${{ secrets.VERCEL_TOKEN }} --prod --yes \
-            --scope=${{ secrets.VERCEL_ORG_ID }} \
-            --project=yadadri-stay-admin
-      
-      - name: Deploy Owner Web
-        run: |
-          cd owner-web
-          vercel --token=${{ secrets.VERCEL_TOKEN }} --prod --yes \
-            --scope=${{ secrets.VERCEL_ORG_ID }} \
-            --project=yadadri-stay-owner
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID_CUSTOMER: ${{ secrets.VERCEL_PROJECT_ID_CUSTOMER }}
-          VERCEL_PROJECT_ID_ADMIN: ${{ secrets.VERCEL_PROJECT_ID_ADMIN }}
-          VERCEL_PROJECT_ID_OWNER: ${{ secrets.VERCEL_PROJECT_ID_OWNER }}
-
-  # ==================== DEPLOY BACKEND TO RAILWAY ====================
-  deploy-railway:
-    needs: backend-tests
-    if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      
-      - name: Install Railway CLI
-        run: npm install -g @railway/cli
-      
-      - name: Deploy to Railway
-        run: |
-          cd backend
-          railway login --token=${{ secrets.RAILWAY_TOKEN }}
-          railway link --project=${{ secrets.RAILWAY_PROJECT_ID }} --environment=production
-          railway up --detach
-        env:
-          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
-          RAILWAY_PROJECT_ID: ${{ secrets.RAILWAY_PROJECT_ID }}
-          MONGODB_URI: ${{ secrets.MONGODB_URI }}
-          JWT_SECRET: ${{ secrets.JWT_SECRET }}
-          JWT_REFRESH_SECRET: ${{ secrets.JWT_REFRESH_SECRET }}
-          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
-          CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
-          CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
-
-  # ==================== NOTIFY ====================
-  notify:
-    needs: [deploy-vercel, deploy-railway]
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - name: Notify on failure
-        if: failure()
-        run: |
-          curl -X POST -H 'Content-type: application/json' \
-            --data '{"text":"❌ Deployment failed for Yadadri Stay"}' \
-            ${{ secrets.SLACK_WEBHOOK_URL }}
