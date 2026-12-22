@@ -10,6 +10,10 @@ Checked on 22 Dec 2026.
   - Commit `6f297a3` is deployed (includes the Home date carry fix, live sync,
     booking number notifications and OTP login).
 - Customer web: `https://yadadri-stay-customer.onrender.com`
+  - Privacy Policy: `https://yadadri-stay-customer.onrender.com/privacy`
+  - Account deletion: `https://yadadri-stay-customer.onrender.com/delete-account`
+  - These two URLs are public and do not need a login. Use them in the Play
+    Console listing.
 - Owner web: `https://yadadri-stay-owner.onrender.com`
 - Admin web: `https://yadadri-stay-admin.onrender.com`
   - All three are Render static sites built from this repo (folders

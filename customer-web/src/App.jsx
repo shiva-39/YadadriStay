@@ -13,6 +13,7 @@ import BookingConfirmation from './pages/BookingConfirmation'
 import Profile from './pages/Profile'
 import Settings from './pages/Settings'
 import NotFound from './pages/NotFound'
+import { Privacy, DeleteAccount } from './pages/Legal'
 
 function PrivateRoute({ children }) {
   const { isAuthenticated, loading } = useAuth()
@@ -49,6 +50,8 @@ function App() {
         <Route index element={<Home />} />
         <Route path="search" element={<Search />} />
         <Route path="lodge/:id" element={<LodgeDetail />} />
+        <Route path="privacy" element={<Privacy />} />
+        <Route path="delete-account" element={<DeleteAccount />} />
         
         <Route element={<PublicOnly />}>
           <Route path="login" element={<Login />} />

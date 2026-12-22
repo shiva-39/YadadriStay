@@ -217,8 +217,8 @@ function Settings() {
                     <h3 className="section-title">Account Management</h3>
                     <div className="bg-red-50 border border-red-200 rounded-lg p-4">
                       <h4 className="font-semibold text-red-800 mb-2">Delete Account</h4>
-                      <p className="text-red-700 mb-4">This action is irreversible. All your bookings, payment history, and personal data will be permanently deleted.</p>
-                      <button type="button" className="btn-outline text-red-600 border-red-300 hover:bg-red-50" onClick={() => { if (confirm('Are you sure you want to delete your account? This cannot be undone.')) { toast.error('Account deletion not implemented in demo') } }}>Delete My Account</button>
+                      <p className="text-red-700 mb-4">Send a deletion request from the account deletion page. We verify it with an OTP and delete your account within 7 working days.</p>
+                      <button type="button" className="btn-outline text-red-600 border-red-300 hover:bg-red-50" onClick={() => { window.open('/delete-account', '_blank') }}>Delete My Account</button>
                     </div>
                     <div className="pt-4 border-t border-gray-100">
                       <button onClick={handleLogout} className="btn-outline w-full text-red-600 border-red-300 hover:bg-red-50 flex items-center justify-center gap-2">
