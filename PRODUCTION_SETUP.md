@@ -52,26 +52,33 @@ render deploys create srv-dcl3jcvavr4c73edcrfg --wait   # owner
 render deploys create srv-dcl3jdegekts73c8kmr0 --wait   # admin
 ```
 
+## Database cleanup (22 Dec 2026)
+
+- Removed all demo data from the production database: 3 demo lodges, 7 room
+  categories, 630 inventory days, the demo owner `9988776655`, the demo customer
+  `7995289341` (Ramesh Kumar), 5 test bookings, 5 test payments, 1 settlement,
+  25 notifications and 56 activity logs.
+- The only remaining account is the super admin. Its phone number is now
+  `7995289341` (was `9876543210`), and old sessions were cleared.
+- The platform UPI setting was reset to blank. It was the test value
+  `9876543211@upi`.
+
 ## Still needed before real customers and real money
 
-1. Replace the demo data in the production database. It still holds the seed
-   data: 3 demo lodges with stock photos, demo owner `9988776655` with UPI
-   `rajeshkumar@upi`, demo customer `9876543211`, and 5 test bookings/payments.
-   Add the real lodges, rooms, real owner UPI IDs and real admin phone before
-   opening to the public.
-2. Change the super admin phone from the seed number `9876543210` to your own
-   number. With OTP login, whoever owns that phone number gets admin access.
+1. Add real lodges, room categories and lodge owners (with real phone numbers
+   and real UPI IDs) through the admin web. The app lists no lodges until then.
+2. Set a real platform UPI ID in Admin web -> Settings -> UPI (or `UPI_VPA` on
+   Render). It is blank now, so manual UPI payments have no payee yet.
 3. Razorpay is in TEST mode. Real-time online payments need LIVE keys from the
    Razorpay dashboard (KYC done), then set `RAZORPAY_KEY_ID`,
    `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` on Render. Set the
    Razorpay webhook URL to
    `https://yadadri-stay-backend.onrender.com/api/payments/webhook/razorpay`.
    Until then, payments use the manual UPI screenshot flow with admin approval.
-4. Set a real platform UPI ID (Admin web -> Settings -> UPI, or `UPI_VPA` on
-   Render). Without it, payments fall back to the lodge owner's UPI ID.
-5. Send one real OTP from the live site to confirm the Sent API SMS template
-   delivers. This check was not run to avoid sending SMS to the demo numbers.
-6. Upload `app-release.aab` to the Play Console, then release it.
+4. Log in to the admin web with phone `7995289341` and send one real OTP to
+   confirm the Sent API SMS template delivers. This was not tested end to end
+   because it sends a real SMS.
+5. Upload `app-release.aab` to the Play Console, then release it.
 
 ## Local notes
 
