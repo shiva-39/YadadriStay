@@ -14,8 +14,17 @@ sealed class NavigationRoute(val route: String) {
     // Main flow
     object Home : NavigationRoute("home")
     object Search : NavigationRoute("search")
-    data class LodgeDetail(val lodgeId: String) : NavigationRoute("lodge-detail/$lodgeId")
-    data class RoomSelection(val lodgeId: String, val roomCategoryId: String) : NavigationRoute("room-selection/$lodgeId/$roomCategoryId")
+    data class LodgeDetail(
+        val lodgeId: String,
+        val checkIn: String = "",
+        val checkOut: String = ""
+    ) : NavigationRoute("lodge-detail/$lodgeId${stayQuery(checkIn, checkOut)}")
+    data class RoomSelection(
+        val lodgeId: String,
+        val roomCategoryId: String,
+        val checkIn: String = "",
+        val checkOut: String = ""
+    ) : NavigationRoute("room-selection/$lodgeId/$roomCategoryId${stayQuery(checkIn, checkOut)}")
     data class Booking(
         val lodgeId: String,
         val roomCategoryId: String,
@@ -58,3 +67,7 @@ sealed class NavigationRoute(val route: String) {
         fun getRoute(route: NavigationRoute): String = route.route
     }
 }
+
+/** Adds the chosen stay dates to a route when both are present (yyyy-MM-dd). */
+private fun stayQuery(checkIn: String, checkOut: String): String =
+    if (checkIn.isNotBlank() && checkOut.isNotBlank()) "?checkIn=$checkIn&checkOut=$checkOut" else ""

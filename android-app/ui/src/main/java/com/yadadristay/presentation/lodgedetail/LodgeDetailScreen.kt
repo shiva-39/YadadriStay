@@ -86,6 +86,8 @@ import androidx.compose.material.icons.filled.Wifi
 @Composable
 fun LodgeDetailScreen(
     lodgeId: String,
+    checkIn: String = "",
+    checkOut: String = "",
     viewModel: LodgeDetailViewModel = hiltViewModel(),
     onNavigate: (NavigationRoute) -> Unit
 ) {
@@ -139,7 +141,16 @@ fun LodgeDetailScreen(
                     items(uiState.roomCategories) { category ->
                         RoomCategoryCard(
                             category = category,
-                            onClick = { onNavigate(NavigationRoute.RoomSelection(lodgeId = lodge.id, roomCategoryId = category.id)) }
+                            onClick = {
+                                onNavigate(
+                                    NavigationRoute.RoomSelection(
+                                        lodgeId = lodge.id,
+                                        roomCategoryId = category.id,
+                                        checkIn = checkIn,
+                                        checkOut = checkOut
+                                    )
+                                )
+                            }
                         )
                     }
                 }
@@ -203,7 +214,9 @@ fun LodgeDetailScreen(
                                     onNavigate(
                                         NavigationRoute.RoomSelection(
                                             lodgeId = lodge.id,
-                                            roomCategoryId = categoryId
+                                            roomCategoryId = categoryId,
+                                            checkIn = checkIn,
+                                            checkOut = checkOut
                                         )
                                     )
                                 }

@@ -140,7 +140,15 @@ fun SearchScreen(
                 items(uiState.lodges) { lodge ->
                     LodgeCard(
                         lodge = lodge,
-                        onClick = { onNavigate(NavigationRoute.LodgeDetail(lodgeId = lodge.id)) },
+                        onClick = {
+                            onNavigate(
+                                NavigationRoute.LodgeDetail(
+                                    lodgeId = lodge.id,
+                                    checkIn = uiState.filters.checkInDate.orEmpty(),
+                                    checkOut = uiState.filters.checkOutDate.orEmpty()
+                                )
+                            )
+                        },
                         onFavoriteClick = { viewModel.toggleFavorite(lodge) },
                         modifier = Modifier
                             .fillMaxWidth()

@@ -73,6 +73,8 @@ import com.yadadristay.ui.theme.Brand
 fun RoomSelectionScreen(
     lodgeId: String,
     roomCategoryId: String,
+    checkIn: String = "",
+    checkOut: String = "",
     viewModel: RoomSelectionViewModel = hiltViewModel(),
     onNavigate: (NavigationRoute) -> Unit
 ) {
@@ -81,8 +83,8 @@ fun RoomSelectionScreen(
     var showCheckInPicker by remember { mutableStateOf(false) }
     var showCheckOutPicker by remember { mutableStateOf(false) }
 
-    LaunchedEffect(lodgeId, roomCategoryId, syncTick) {
-        viewModel.loadRoomCategory(lodgeId, roomCategoryId)
+    LaunchedEffect(lodgeId, roomCategoryId, checkIn, checkOut, syncTick) {
+        viewModel.loadRoomCategory(lodgeId, roomCategoryId, checkIn, checkOut)
     }
 
     LoadingOverlay(isLoading = uiState.isLoading && uiState.roomCategory == null) {
@@ -143,7 +145,7 @@ fun RoomSelectionScreen(
             } else if (!uiState.isLoading) {
                 ErrorState(
                     message = uiState.errorMessage ?: str(LocalContext.current, Str.failed_to_load_rooms),
-                    onRetry = { viewModel.loadRoomCategory(lodgeId, roomCategoryId) },
+                    onRetry = { viewModel.loadRoomCategory(lodgeId, roomCategoryId, checkIn, checkOut) },
                     modifier = Modifier.fillMaxSize().padding(top = 100.dp)
                 )
             }

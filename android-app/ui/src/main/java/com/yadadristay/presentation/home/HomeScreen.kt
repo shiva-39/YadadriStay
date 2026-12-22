@@ -211,7 +211,15 @@ fun HomeScreen(
                 items(uiState.lodges) { lodge ->
                     LodgeCard(
                         lodge = lodge,
-                        onClick = { onNavigate(NavigationRoute.LodgeDetail(lodgeId = lodge.id)) },
+                        onClick = {
+                            onNavigate(
+                                NavigationRoute.LodgeDetail(
+                                    lodgeId = lodge.id,
+                                    checkIn = uiState.checkInDate.orEmpty(),
+                                    checkOut = uiState.checkOutDate.orEmpty()
+                                )
+                            )
+                        },
                         onFavoriteClick = { viewModel.toggleFavorite(lodge) }
                     )
                 }

@@ -25,15 +25,30 @@ class RoomSelectionViewModel @Inject constructor(
     /** Lodge currently being browsed, needed when the dates change later on. */
     private var lodgeId: String = ""
 
-    fun loadRoomCategory(lodgeId: String, roomCategoryId: String) {
+    /** Route + dates this ViewModel already loaded, so a sync refresh keeps the user's dates. */
+    private var loadedKey: String? = null
+
+    fun loadRoomCategory(
+        lodgeId: String,
+        roomCategoryId: String,
+        routeCheckIn: String = "",
+        routeCheckOut: String = ""
+    ) {
         this.lodgeId = lodgeId
         val current = _uiState.value
-        // Availability is date based, so start from a sensible default stay
-        // (tomorrow for one night) instead of leaving the screen empty.
+        val key = "$lodgeId|$roomCategoryId|$routeCheckIn|$routeCheckOut"
+        // Availability is date based. Use the dates chosen on the previous screen when
+        // they are valid; otherwise start from a sensible default stay (tomorrow for one night).
+        val stayDates = if (key != loadedKey) {
+            loadedKey = key
+            resolveStayDates(routeCheckIn, routeCheckOut)
+        } else {
+            current.checkInDate to current.checkOutDate
+        }
         _uiState.value = current.copy(
             isLoading = true,
-            checkInDate = current.checkInDate ?: defaultDate(1),
-            checkOutDate = current.checkOutDate ?: defaultDate(2)
+            checkInDate = stayDates.first ?: defaultDate(1),
+            checkOutDate = stayDates.second ?: defaultDate(2)
         )
 
         viewModelScope.launch {
@@ -92,6 +107,27 @@ class RoomSelectionViewModel @Inject constructor(
         val format = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
         return format.format(java.util.Date(System.currentTimeMillis() + offsetDays * 86_400_000L))
     }
+
+    /** Accepts route dates only when they are real yyyy-MM-dd dates with check-out after check-in. */
+    private fun resolveStayDates(checkIn: String, checkOut: String): Pair<String?, String?> {
+        val inDate = checkIn.trim().takeIf { isIsoDate(it) }
+        val outDate = checkOut.trim().takeIf { isIsoDate(it) }
+        if (inDate != null && outDate != null && outDate > inDate) return inDate to outDate
+        if (inDate != null) return inDate to shiftDate(inDate, 1)
+        return null to null
+    }
+
+    private fun isIsoDate(value: String): Boolean =
+        Regex("\\d{4}-\\d{2}-\\d{2}").matches(value) && runCatching {
+            java.time.LocalDate.parse(value)
+        }.isSuccess
+
+    private fun shiftDate(date: String, days: Long): String? = runCatching {
+        val format = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        format.isLenient = false
+        val parsed = format.parse(date) ?: return@runCatching null
+        format.format(java.util.Date(parsed.time + days * 86_400_000L))
+    }.getOrNull()
 
     fun toggleRoomSelection(room: RoomUiModel) {
         _uiState.value = _uiState.value.copy(

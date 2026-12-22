@@ -12,6 +12,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -164,7 +166,11 @@ fun NavGraphBuilder.appNavHostGraph(navController: NavController) {
     }
 
     composable(
-        route = "lodge-detail/{lodgeId}"
+        route = "lodge-detail/{lodgeId}?checkIn={checkIn}&checkOut={checkOut}",
+        arguments = listOf(
+            navArgument("checkIn") { type = NavType.StringType; defaultValue = "" },
+            navArgument("checkOut") { type = NavType.StringType; defaultValue = "" }
+        )
     ) { backStackEntry ->
         val lodgeId = backStackEntry.arguments?.getString("lodgeId")
         if (lodgeId.isNullOrBlank()) {
@@ -174,6 +180,8 @@ fun NavGraphBuilder.appNavHostGraph(navController: NavController) {
         }
         LodgeDetailScreen(
             lodgeId = lodgeId,
+            checkIn = backStackEntry.arguments?.getString("checkIn").orEmpty(),
+            checkOut = backStackEntry.arguments?.getString("checkOut").orEmpty(),
             viewModel = hiltViewModel<LodgeDetailViewModel>(),
             onNavigate = { route ->
                 navigateToRoute(navController, route)
@@ -182,7 +190,11 @@ fun NavGraphBuilder.appNavHostGraph(navController: NavController) {
     }
 
     composable(
-        route = "room-selection/{lodgeId}/{roomCategoryId}"
+        route = "room-selection/{lodgeId}/{roomCategoryId}?checkIn={checkIn}&checkOut={checkOut}",
+        arguments = listOf(
+            navArgument("checkIn") { type = NavType.StringType; defaultValue = "" },
+            navArgument("checkOut") { type = NavType.StringType; defaultValue = "" }
+        )
     ) { backStackEntry ->
         val lodgeId = backStackEntry.arguments?.getString("lodgeId")
         val roomCategoryId = backStackEntry.arguments?.getString("roomCategoryId")
@@ -194,6 +206,8 @@ fun NavGraphBuilder.appNavHostGraph(navController: NavController) {
         RoomSelectionScreen(
             lodgeId = lodgeId,
             roomCategoryId = roomCategoryId,
+            checkIn = backStackEntry.arguments?.getString("checkIn").orEmpty(),
+            checkOut = backStackEntry.arguments?.getString("checkOut").orEmpty(),
             viewModel = hiltViewModel<RoomSelectionViewModel>(),
             onNavigate = { route ->
                 navigateToRoute(navController, route)
