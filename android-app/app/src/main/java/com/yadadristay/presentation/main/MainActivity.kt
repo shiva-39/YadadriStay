@@ -11,6 +11,7 @@ import com.yadadristay.ui.theme.YadadriStay
 import com.yadadristay.presentation.navigation.AppNavHost
 import com.yadadristay.presentation.booking.RazorpayCheckout
 import com.yadadristay.presentation.booking.RazorpayResult
+import com.yadadristay.util.SyncMonitor
 
 /**
  * The Razorpay checkout returns its result to the Activity that opened it,
@@ -30,6 +31,16 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
                 AppNavHost()
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        SyncMonitor.onAppForeground()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        SyncMonitor.onAppBackground()
     }
 
     override fun onPaymentSuccess(razorpayPaymentId: String?, paymentData: PaymentData?) {

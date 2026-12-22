@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
+import { useRealtime } from '../services/sync';
 import toast from 'react-hot-toast';
 import {
   Plus,
@@ -42,7 +43,7 @@ const initialBookingForm = {
   advancePaid: 0,
   paymentMethod: 'cash',
   paymentReference: '',
-  source: 'walkin',
+  source: 'walk_in',
   specialRequests: '',
   status: 'confirmed',
 };
@@ -96,7 +97,7 @@ export default function OfflineBookings() {
 
   const fetchLodges = async () => {
     try {
-      const response = await api.get('/lodges?isActive=true');
+      const response = await api.get('/lodges/owner');
       const lodgesData = response.data.data?.lodges || [];
       setLodges(lodgesData);
       if (lodgesData.length > 0 && !selectedLodgeId) {
@@ -110,20 +111,18 @@ export default function OfflineBookings() {
 
   const fetchCategories = async () => {
     try {
-      const response = await api.get(`/room-categories?lodge=${selectedLodgeId}&isActive=true`);
+      const response = await api.get('/rooms/owner', { params: { lodgeId: selectedLodgeId } });
       setCategories(response.data.data?.categories || []);
     } catch (error) {
       console.error('Failed to fetch categories:', error);
     }
   };
 
-  const fetchBookings = async () => {
-    setLoading(true);
+  const fetchBookings = async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
-      const params = { lodge: selectedLodgeId, limit: 50, sort: '-createdAt' };
-      if (searchQuery) params.search = searchQuery;
+      const params = { lodgeId: selectedLodgeId, limit: 100 };
       if (statusFilter) params.status = statusFilter;
-      if (dateFilter) params.checkInDate = dateFilter;
 
       const response = await api.get('/offline-bookings', { params });
       setBookings(response.data.data?.bookings || []);
@@ -134,6 +133,10 @@ export default function OfflineBookings() {
       setLoading(false);
     }
   };
+
+  useRealtime(() => {
+    if (selectedLodgeId) fetchBookings({ silent: true });
+  }, { entities: ['offline_booking', 'booking', 'payment', 'inventory', 'room_category', 'lodge'] });
 
   const handleLodgeChange = (e) => {
     const id = e.target.value;
@@ -148,11 +151,22 @@ export default function OfflineBookings() {
       setEditingBooking(booking);
       setFormData({
         ...initialBookingForm,
-        ...booking,
+        customerName: booking.customerName || '',
+        customerPhone: booking.customerPhone || '',
+        customerEmail: booking.customerEmail || '',
+        customerIdProof: booking.customerIdProof || '',
         lodgeId: booking.lodge?._id || booking.lodge || selectedLodgeId,
         roomCategoryId: booking.roomCategory?._id || booking.roomCategory || '',
         checkInDate: booking.checkInDate ? format(parseISO(booking.checkInDate), 'yyyy-MM-dd') : '',
         checkOutDate: booking.checkOutDate ? format(parseISO(booking.checkOutDate), 'yyyy-MM-dd') : '',
+        numberOfRooms: booking.rooms || 1,
+        numberOfGuests: booking.guests?.adults || 1,
+        totalAmount: booking.pricing?.totalAmount || 0,
+        advancePaid: booking.payment?.paidAmount || 0,
+        paymentMethod: booking.payment?.method || 'cash',
+        paymentReference: booking.payment?.transactionRef || '',
+        source: booking.source || 'walk_in',
+        specialRequests: booking.notes || '',
       });
     } else {
       setEditingBooking(null);
@@ -213,12 +227,58 @@ export default function OfflineBookings() {
 
     setSaving(true);
     try {
-      const payload = { ...formData };
+      const rooms = parseInt(formData.numberOfRooms) || 1;
+      const adults = parseInt(formData.numberOfGuests) || 1;
+      const total = Number(formData.totalAmount) || 0;
+      const advance = Number(formData.advancePaid) || 0;
+      const paymentStatus = total > 0 && advance >= total ? 'paid' : (advance > 0 ? 'partial' : 'pending');
       let response;
       if (editingBooking) {
+        const payload = {
+          customerName: formData.customerName,
+          customerPhone: formData.customerPhone,
+          customerEmail: formData.customerEmail || undefined,
+          guests: { adults, children: 0 },
+          pricing: {
+            basePrice: total,
+            totalRoomCharges: total,
+            totalAmount: total,
+            advanceAmount: advance,
+            remainingAmount: Math.max(0, total - advance),
+          },
+          notes: formData.specialRequests || undefined,
+          source: formData.source,
+        };
         response = await api.put(`/offline-bookings/${editingBooking._id}`, payload);
         toast.success('Booking updated successfully!');
       } else {
+        const payload = {
+          lodgeId: formData.lodgeId,
+          roomCategoryId: formData.roomCategoryId,
+          customerName: formData.customerName,
+          customerPhone: formData.customerPhone,
+          customerEmail: formData.customerEmail || undefined,
+          customerIdProof: formData.customerIdProof || undefined,
+          guests: { adults, children: 0 },
+          rooms,
+          checkInDate: formData.checkInDate,
+          checkOutDate: formData.checkOutDate,
+          pricing: {
+            basePrice: total,
+            totalRoomCharges: total,
+            totalAmount: total,
+            advanceAmount: advance,
+            remainingAmount: Math.max(0, total - advance),
+          },
+          payment: {
+            method: formData.paymentMethod,
+            status: paymentStatus,
+            paidAmount: advance,
+            transactionRef: formData.paymentReference || undefined,
+          },
+          source: formData.source,
+          notes: formData.specialRequests || undefined,
+        };
         response = await api.post('/offline-bookings', payload);
         toast.success('Offline booking created successfully!');
       }
@@ -240,15 +300,15 @@ export default function OfflineBookings() {
   };
 
   const handleDelete = async (bookingId) => {
-    if (!window.confirm('Are you sure you want to delete this booking?')) return;
+    if (!window.confirm('Are you sure you want to cancel this booking?')) return;
 
     try {
-      await api.delete(`/offline-bookings/${bookingId}`);
-      toast.success('Booking deleted successfully!');
+      await api.put(`/offline-bookings/${bookingId}/cancel`, { reason: 'Cancelled by owner' });
+      toast.success('Booking cancelled successfully!');
       fetchBookings();
     } catch (error) {
-      console.error('Failed to delete booking:', error);
-      toast.error('Failed to delete booking');
+      console.error('Failed to cancel booking:', error);
+      toast.error(error.response?.data?.message || 'Failed to cancel booking');
     }
   };
 
@@ -260,7 +320,6 @@ export default function OfflineBookings() {
       cancelled: 'badge-danger',
       completed: 'badge-gray',
       checked_in: 'badge-info',
-      checked_out: 'badge-gray',
       no_show: 'badge-danger',
     };
     return styles[status] || 'badge-gray';
@@ -274,14 +333,14 @@ export default function OfflineBookings() {
     if (searchQuery) {
       const query = searchQuery.toLowerCase();
       const matches =
-        booking.bookingNumber?.toLowerCase().includes(query) ||
+        booking.bookingId?.toLowerCase().includes(query) ||
         booking.customerName?.toLowerCase().includes(query) ||
         booking.customerPhone?.includes(query) ||
         booking.roomCategoryName?.toLowerCase().includes(query);
       if (!matches) return false;
     }
     if (statusFilter && booking.status !== statusFilter) return false;
-    if (dateFilter && booking.checkInDate?.split('T')[0] !== dateFilter) return false;
+    if (dateFilter && booking.checkInDate?.slice(0, 10) !== dateFilter) return false;
     return true;
   });
 
@@ -392,7 +451,7 @@ export default function OfflineBookings() {
                     <tr key={booking._id} className="hover:bg-gray-50">
                       <td className="px-6 py-4">
                         <p className="font-medium text-gray-900">
-                          {booking.bookingNumber || booking._id.toString().slice(-8).toUpperCase()}
+                          {booking.bookingId || booking._id.toString().slice(-8).toUpperCase()}
                         </p>
                         <p className="text-xs text-gray-500">
                           {format(parseISO(booking.createdAt), 'dd MMM, hh:mm a')}
@@ -413,13 +472,13 @@ export default function OfflineBookings() {
                         {format(parseISO(booking.checkInDate), 'dd MMM yyyy')} - {format(parseISO(booking.checkOutDate), 'dd MMM yyyy')}
                       </td>
                       <td className="px-6 py-4 text-sm text-gray-700">{booking.numberOfRooms}</td>
-                      <td className="px-6 py-4 text-sm font-medium text-gray-900">₹{booking.totalAmount.toLocaleString('en-IN')}</td>
+                      <td className="px-6 py-4 text-sm font-medium text-gray-900">₹{(booking.pricing?.totalAmount || booking.totalAmount || 0).toLocaleString('en-IN')}</td>
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-2">
-                          <span className={`badge ${booking.advancePaid > 0 ? 'badge-success' : 'badge-gray'}`}>
-                            ₹{booking.advancePaid.toLocaleString('en-IN')}
+                          <span className={`badge ${(booking.payment?.paidAmount || 0) > 0 ? 'badge-success' : 'badge-gray'}`}>
+                            ₹{(booking.payment?.paidAmount || 0).toLocaleString('en-IN')}
                           </span>
-                          <span className="text-xs text-gray-500 capitalize">{booking.paymentMethod}</span>
+                          <span className="text-xs text-gray-500 capitalize">{booking.payment?.method || 'cash'}</span>
                         </div>
                       </td>
                       <td className="px-6 py-4">
@@ -507,7 +566,7 @@ export default function OfflineBookings() {
                         <option value="">Select room category</option>
                         {categories.map(cat => (
                           <option key={cat._id} value={cat._id}>
-                            {cat.name} (₹{cat.pricing.basePrice.toLocaleString('en-IN')}, {cat.totalRooms} rooms)
+                            {cat.name} (₹{(cat.pricing?.basePrice || 0).toLocaleString('en-IN')}, {cat.totalRooms} rooms)
                           </option>
                         ))}
                       </select>
@@ -666,11 +725,10 @@ export default function OfflineBookings() {
                         onChange={handleChange}
                         className="input-field"
                       >
-                        <option value="walkin">Walk-in</option>
-                        <option value="phone">Phone</option>
-                        <option value="email">Email</option>
-                        <option value="reference">Reference</option>
-                        <option value="other">Other</option>
+                                                    <option value="walk_in">Walk-in</option>
+                            <option value="phone">Phone</option>
+                            <option value="whatsapp">WhatsApp</option>
+                            <option value="other">Other</option>
                       </select>
                     </div>
                   </div>

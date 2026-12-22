@@ -1,24 +1,15 @@
 import { useState, useEffect } from 'react';
-import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
+import { useRealtime } from '../services/sync';
 import toast from 'react-hot-toast';
 import {
   Search,
-  Filter,
-  Calendar,
-  User,
-  Phone,
   CreditCard,
-  Clock,
-  Loader2,
-  AlertCircle,
-  CheckCircle,
-  ChevronDown,
-  ChevronUp,
   Eye,
-  Download,
   MoreHorizontal,
   Check,
+  ChevronLeft,
+  ChevronRight,
   X,
   AlertTriangle,
 } from 'lucide-react';
@@ -30,31 +21,42 @@ const STATUS_OPTIONS = [
   { value: 'pending_verification', label: 'Pending Verification' },
   { value: 'confirmed', label: 'Confirmed' },
   { value: 'checked_in', label: 'Checked In' },
-  { value: 'checked_out', label: 'Checked Out' },
   { value: 'completed', label: 'Completed' },
   { value: 'cancelled', label: 'Cancelled' },
-  { value: 'refunded', label: 'Refunded' },
+  { value: 'expired', label: 'Expired' },
   { value: 'no_show', label: 'No Show' },
 ];
 
-const PAYMENT_STATUS_OPTIONS = [
-  { value: '', label: 'All Payment Status' },
-  { value: 'pending', label: 'Pending' },
-  { value: 'paid', label: 'Paid' },
-  { value: 'partial', label: 'Partial' },
-  { value: 'refunded', label: 'Refunded' },
-  { value: 'failed', label: 'Failed' },
-];
+const STATUS_CONFIG = {
+  pending_payment: { label: 'Pending Payment', color: 'badge-warning' },
+  pending_verification: { label: 'Pending Verification', color: 'badge-info' },
+  confirmed: { label: 'Confirmed', color: 'badge-success' },
+  checked_in: { label: 'Checked In', color: 'badge-info' },
+  completed: { label: 'Completed', color: 'badge-gray' },
+  cancelled: { label: 'Cancelled', color: 'badge-danger' },
+  expired: { label: 'Expired', color: 'badge-gray' },
+  refunded: { label: 'Refunded', color: 'badge-gray' },
+  no_show: { label: 'No Show', color: 'badge-danger' },
+};
+
+const PAYMENT_BADGE = {
+  awaiting_payment: 'badge-warning',
+  payment_submitted: 'badge-info',
+  pending_verification: 'badge-info',
+  verified: 'badge-success',
+  rejected: 'badge-danger',
+  refund_pending: 'badge-warning',
+  refunded: 'badge-gray',
+  expired: 'badge-gray',
+};
 
 export default function Bookings() {
-  const { user } = useAuth();
   const [bookings, setBookings] = useState([]);
   const [lodges, setLodges] = useState([]);
   const [selectedLodgeId, setSelectedLodgeId] = useState('');
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
-  const [paymentStatusFilter, setPaymentStatusFilter] = useState('');
   const [dateFilter, setDateFilter] = useState('');
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -67,115 +69,78 @@ export default function Bookings() {
   }, []);
 
   useEffect(() => {
-    if (selectedLodgeId) {
-      fetchBookings();
-    } else {
-      setBookings([]);
-      setLoading(false);
-    }
-  }, [selectedLodgeId, searchQuery, statusFilter, paymentStatusFilter, dateFilter, page]);
+    if (selectedLodgeId) fetchBookings();
+  }, [selectedLodgeId, statusFilter, page]);
 
   const fetchLodges = async () => {
     try {
-      const response = await api.get('/lodges?isActive=true');
+      const response = await api.get('/lodges/owner');
       const lodgesData = response.data.data?.lodges || [];
       setLodges(lodgesData);
-      if (lodgesData.length > 0 && !selectedLodgeId) {
-        setSelectedLodgeId(lodgesData[0]._id);
-      }
+      if (lodgesData.length > 0) setSelectedLodgeId(lodgesData[0]._id);
+      else setLoading(false);
     } catch (error) {
-      console.error('Failed to fetch lodges:', error);
+      console.error('Failed to fetch properties:', error);
       toast.error('Failed to load properties');
+      setLoading(false);
     }
   };
 
-  const fetchBookings = async () => {
-    setLoading(true);
+  const fetchBookings = async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
-      const params = {
-        lodge: selectedLodgeId,
-        limit: 20,
-        page,
-        sort: '-createdAt',
-      };
-      if (searchQuery) params.search = searchQuery;
+      const params = { lodgeId: selectedLodgeId, page, limit: 20 };
       if (statusFilter) params.status = statusFilter;
-      if (paymentStatusFilter) params.paymentStatus = paymentStatusFilter;
-      if (dateFilter) params.checkInDate = dateFilter;
-
-      const response = await api.get('/bookings', { params });
+      const response = await api.get('/bookings/owner', { params });
       setBookings(response.data.data?.bookings || []);
-      setTotalPages(response.data.data?.totalPages || 1);
-      setTotalBookings(response.data.data?.total || 0);
+      setTotalPages(response.data.data?.pagination?.pages || 1);
+      setTotalBookings(response.data.data?.pagination?.total || 0);
     } catch (error) {
       console.error('Failed to fetch bookings:', error);
-      toast.error('Failed to load bookings');
+      if (!silent) toast.error('Failed to load bookings');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleLodgeChange = (e) => {
-    const id = e.target.value;
-    setSelectedLodgeId(id);
-    setPage(1);
-  };
+  useRealtime(() => {
+    if (selectedLodgeId) fetchBookings({ silent: true });
+  }, { entities: ['booking', 'payment', 'inventory', 'lodge', 'room_category'] });
 
-  const handleStatusUpdate = async (bookingId, newStatus) => {
+  const handleAction = async (bookingId, type) => {
+    if (type === 'check_in' && !window.confirm('Check in this guest?')) return;
+    if (type === 'check_out' && !window.confirm('Check out this guest?')) return;
     setUpdatingStatus(prev => ({ ...prev, [bookingId]: true }));
     try {
-      await api.patch(`/bookings/${bookingId}/status`, { status: newStatus });
-      toast.success(`Booking status updated to ${newStatus.replace('_', ' ')}`);
-      fetchBookings();
+      const endpoint = type === 'check_in'
+        ? `/bookings/owner/${bookingId}/checkin`
+        : `/bookings/owner/${bookingId}/checkout`;
+      await api.post(endpoint);
+      toast.success(type === 'check_in' ? 'Guest checked in' : 'Guest checked out');
+      setViewingBooking(null);
+      fetchBookings({ silent: true });
     } catch (error) {
-      console.error('Failed to update status:', error);
-      toast.error('Failed to update status');
+      console.error('Failed to update booking:', error);
+      toast.error(error.response?.data?.message || 'Failed to update booking');
     } finally {
       setUpdatingStatus(prev => ({ ...prev, [bookingId]: false }));
     }
   };
 
-  const handlePaymentVerification = async (bookingId, action) => {
-    setUpdatingStatus(prev => ({ ...prev, [bookingId]: true }));
-    try {
-      await api.post(`/payments/verify/${bookingId}`, { action, verifiedBy: user._id });
-      toast.success(action === 'approve' ? 'Payment verified successfully!' : 'Payment rejected');
-      fetchBookings();
-    } catch (error) {
-      console.error('Failed to verify payment:', error);
-      toast.error('Failed to verify payment');
-    } finally {
-      setUpdatingStatus(prev => ({ ...prev, [bookingId]: false }));
+  const filteredBookings = bookings.filter((booking) => {
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      const match =
+        booking.bookingId?.toLowerCase().includes(q) ||
+        booking.customer?.fullName?.toLowerCase().includes(q) ||
+        booking.customer?.phone?.includes(q);
+      if (!match) return false;
     }
-  };
+    if (dateFilter && booking.checkInDate?.slice(0, 10) !== dateFilter) return false;
+    return true;
+  });
 
-  const getStatusConfig = (status) => {
-    const configs = {
-      pending_payment: { label: 'Pending Payment', color: 'badge-warning', actions: ['confirm', 'cancel'] },
-      pending_verification: { label: 'Pending Verification', color: 'badge-info', actions: ['verify', 'cancel'] },
-      confirmed: { label: 'Confirmed', color: 'badge-success', actions: ['check_in', 'cancel'] },
-      checked_in: { label: 'Checked In', color: 'badge-info', actions: ['check_out'] },
-      checked_out: { label: 'Checked Out', color: 'badge-gray', actions: ['complete'] },
-      completed: { label: 'Completed', color: 'badge-gray', actions: [] },
-      cancelled: { label: 'Cancelled', color: 'badge-danger', actions: [] },
-      refunded: { label: 'Refunded', color: 'badge-gray', actions: [] },
-      no_show: { label: 'No Show', color: 'badge-danger', actions: [] },
-    };
-    return configs[status] || { label: status, color: 'badge-gray', actions: [] };
-  };
-
-  const getPaymentStatusBadge = (status) => {
-    const styles = {
-      pending: 'badge-warning',
-      paid: 'badge-success',
-      partial: 'badge-info',
-      refunded: 'badge-gray',
-      failed: 'badge-danger',
-    };
-    return styles[status] || 'badge-gray';
-  };
-
-  const filteredBookings = bookings;
+  const statusOf = (s) => STATUS_CONFIG[s] || { label: s, color: 'badge-gray' };
 
   if (loading) {
     return (
@@ -187,26 +152,22 @@ export default function Bookings() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Online Bookings</h1>
-          <p className="text-gray-600 mt-1">View and manage all online bookings for your properties</p>
+          <p className="text-gray-600 mt-1">View and manage online bookings for your properties</p>
         </div>
-        <div className="flex items-center gap-3">
-          <select
-            value={selectedLodgeId}
-            onChange={handleLodgeChange}
-            className="input-field w-auto"
-          >
-            {lodges.map(lodge => (
-              <option key={lodge._id} value={lodge._id}>{lodge.name}</option>
-            ))}
-          </select>
-        </div>
+        <select
+          value={selectedLodgeId}
+          onChange={(e) => { setSelectedLodgeId(e.target.value); setPage(1); }}
+          className="input-field w-auto"
+        >
+          {lodges.map(lodge => (
+            <option key={lodge._id} value={lodge._id}>{lodge.name}</option>
+          ))}
+        </select>
       </div>
 
-      {/* Filters */}
       <div className="card">
         <div className="card-body">
           <div className="flex flex-col sm:flex-row gap-4">
@@ -216,7 +177,7 @@ export default function Bookings() {
                 type="text"
                 placeholder="Search by booking #, guest name, phone..."
                 value={searchQuery}
-                onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
+                onChange={(e) => setSearchQuery(e.target.value)}
                 className="input-field pl-10"
               />
             </div>
@@ -229,19 +190,10 @@ export default function Bookings() {
                 <option key={opt.value} value={opt.value}>{opt.label}</option>
               ))}
             </select>
-            <select
-              value={paymentStatusFilter}
-              onChange={(e) => { setPaymentStatusFilter(e.target.value); setPage(1); }}
-              className="input-field w-auto"
-            >
-              {PAYMENT_STATUS_OPTIONS.map(opt => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
-              ))}
-            </select>
             <input
               type="date"
               value={dateFilter}
-              onChange={(e) => { setDateFilter(e.target.value); setPage(1); }}
+              onChange={(e) => setDateFilter(e.target.value)}
               className="input-field w-auto"
               placeholder="Filter by check-in date"
             />
@@ -249,7 +201,6 @@ export default function Bookings() {
         </div>
       </div>
 
-      {/* Bookings Table */}
       <div className="card">
         <div className="card-body p-0">
           {filteredBookings.length === 0 ? (
@@ -277,47 +228,45 @@ export default function Bookings() {
                   </thead>
                   <tbody className="divide-y divide-gray-100">
                     {filteredBookings.map((booking) => {
-                      const statusConfig = getStatusConfig(booking.status);
+                      const statusConfig = statusOf(booking.status);
                       const isUpdating = updatingStatus[booking._id];
-
+                      const paymentStatus = booking.payment?.status || 'awaiting_payment';
                       return (
                         <tr key={booking._id} className="hover:bg-gray-50">
                           <td className="px-6 py-4">
-                            <p className="font-medium text-gray-900">
-                              {booking.bookingNumber || booking._id.toString().slice(-8).toUpperCase()}
-                            </p>
+                            <p className="font-medium text-gray-900">{booking.bookingId || 'N/A'}</p>
                             <p className="text-xs text-gray-500">
-                              {format(parseISO(booking.createdAt), 'dd MMM, hh:mm a')}
+                              {booking.createdAt ? format(parseISO(booking.createdAt), 'dd MMM, hh:mm a') : ''}
                             </p>
                           </td>
                           <td className="px-6 py-4">
-                            <p className="font-medium text-gray-900">{booking.customerName || booking.customer?.fullName || 'Unknown'}</p>
-                            <p className="text-sm text-gray-500">{booking.customerPhone || booking.customer?.phone || 'N/A'}</p>
-                            {booking.customerEmail && <p className="text-xs text-gray-400">{booking.customerEmail}</p>}
+                            <p className="font-medium text-gray-900">{booking.customer?.fullName || 'Unknown'}</p>
+                            <p className="text-sm text-gray-500">{booking.customer?.phone || 'N/A'}</p>
+                            {booking.customer?.email && <p className="text-xs text-gray-400">{booking.customer.email}</p>}
                           </td>
                           <td className="px-6 py-4">
-                            <p className="text-sm text-gray-700">{booking.roomCategoryName || booking.roomCategory?.name || 'N/A'}</p>
-                            <p className="text-xs text-gray-500">{booking.lodgeName || booking.lodge?.name || 'N/A'}</p>
+                            <p className="text-sm text-gray-700">{booking.roomCategory?.name || 'N/A'}</p>
+                            <p className="text-xs text-gray-500">{booking.lodge?.name || 'N/A'}</p>
                           </td>
                           <td className="px-6 py-4 text-sm text-gray-700">
                             {format(parseISO(booking.checkInDate), 'dd MMM yyyy')} - {format(parseISO(booking.checkOutDate), 'dd MMM yyyy')}
                           </td>
-                          <td className="px-6 py-4 text-sm text-gray-700">{booking.numberOfRooms}</td>
-                          <td className="px-6 py-4 text-sm font-medium text-gray-900">₹{booking.totalAmount.toLocaleString('en-IN')}</td>
-                          <td className="px-6 py-4">
-                            <div className="flex items-center gap-2">
-                              <span className={getPaymentStatusBadge(booking.paymentStatus)}>
-                                {booking.paymentStatus}
-                              </span>
-                              {booking.advancePaid > 0 && (
-                                <span className="text-xs text-gray-500">Advance: ₹{booking.advancePaid.toLocaleString('en-IN')}</span>
-                              )}
-                            </div>
+                          <td className="px-6 py-4 text-sm text-gray-700">
+                            {booking.rooms} room{booking.rooms > 1 ? 's' : ''} • {booking.guests?.total || ((booking.guests?.adults || 0) + (booking.guests?.children || 0))} guest{((booking.guests?.total) || 1) > 1 ? 's' : ''}
+                          </td>
+                          <td className="px-6 py-4 text-sm font-medium text-gray-900">
+                            ₹{(booking.pricing?.totalAmount || 0).toLocaleString('en-IN')}
+                            {(booking.pricing?.advanceAmount || 0) > 0 && (
+                              <p className="text-xs text-gray-500 font-normal">Advance: ₹{(booking.pricing.advanceAmount || 0).toLocaleString('en-IN')}</p>
+                            )}
                           </td>
                           <td className="px-6 py-4">
-                            <span className={statusConfig.color}>
-                              {statusConfig.label}
+                            <span className={`badge ${PAYMENT_BADGE[paymentStatus] || 'badge-gray'}`}>
+                              {paymentStatus.replace(/_/g, ' ')}
                             </span>
+                          </td>
+                          <td className="px-6 py-4">
+                            <span className={statusConfig.color}>{statusConfig.label}</span>
                           </td>
                           <td className="px-6 py-4 text-right">
                             <div className="flex items-center justify-end gap-2">
@@ -328,102 +277,33 @@ export default function Bookings() {
                               >
                                 <Eye className="w-4 h-4" />
                               </button>
-
-                              <div className="relative">
+                              {booking.status === 'confirmed' && (
                                 <button
-                                  className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
-                                  aria-label="More actions"
+                                  onClick={() => handleAction(booking._id, 'check_in')}
+                                  disabled={isUpdating}
+                                  className="btn-primary text-sm px-3 py-1.5"
                                 >
-                                  <MoreHorizontal className="w-4 h-4" />
+                                  <AlertTriangle className="w-4 h-4" /> Check In
                                 </button>
-
-                                <div className="absolute right-0 mt-2 w-40 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-50">
-                                  {statusConfig.actions.includes('confirm') && (
-                                    <button
-                                      onClick={() => handleStatusUpdate(booking._id, 'confirmed')}
-                                      disabled={isUpdating}
-                                      className="w-full flex items-center gap-2 px-4 py-2 text-sm text-green-700 hover:bg-green-50"
-                                    >
-                                      <Check className="w-4 h-4" />
-                                      Confirm Booking
-                                    </button>
-                                  )}
-                                  {statusConfig.actions.includes('verify') && (
-                                    <>
-                                      <button
-                                        onClick={() => handlePaymentVerification(booking._id, 'approve')}
-                                        disabled={isUpdating}
-                                        className="w-full flex items-center gap-2 px-4 py-2 text-sm text-green-700 hover:bg-green-50"
-                                      >
-                                        <Check className="w-4 h-4" />
-                                        Verify Payment
-                                      </button>
-                                      <button
-                                        onClick={() => handlePaymentVerification(booking._id, 'reject')}
-                                        disabled={isUpdating}
-                                        className="w-full flex items-center gap-2 px-4 py-2 text-sm text-red-700 hover:bg-red-50"
-                                      >
-                                        <X className="w-4 h-4" />
-                                        Reject Payment
-                                      </button>
-                                    </>
-                                  )}
-                                  {statusConfig.actions.includes('check_in') && (
-                                    <button
-                                      onClick={() => handleStatusUpdate(booking._id, 'checked_in')}
-                                      disabled={isUpdating}
-                                      className="w-full flex items-center gap-2 px-4 py-2 text-sm text-blue-700 hover:bg-blue-50"
-                                    >
-                                      <AlertTriangle className="w-4 h-4" />
-                                      Check In
-                                    </button>
-                                  )}
-                                  {statusConfig.actions.includes('check_out') && (
-                                    <button
-                                      onClick={() => handleStatusUpdate(booking._id, 'checked_out')}
-                                      disabled={isUpdating}
-                                      className="w-full flex items-center gap-2 px-4 py-2 text-sm text-purple-700 hover:bg-purple-50"
-                                    >
-                                      <Check className="w-4 h-4" />
-                                      Check Out
-                                    </button>
-                                  )}
-                                  {statusConfig.actions.includes('complete') && (
-                                    <button
-                                      onClick={() => handleStatusUpdate(booking._id, 'completed')}
-                                      disabled={isUpdating}
-                                      className="w-full flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
-                                    >
-                                      <Check className="w-4 h-4" />
-                                      Mark Complete
-                                    </button>
-                                  )}
-                                  {statusConfig.actions.includes('cancel') && (
-                                    <button
-                                      onClick={() => {
-                                        if (window.confirm('Are you sure you want to cancel this booking?')) {
-                                          handleStatusUpdate(booking._id, 'cancelled');
-                                        }
-                                      }}
-                                      disabled={isUpdating}
-                                      className="w-full flex items-center gap-2 px-4 py-2 text-sm text-red-700 hover:bg-red-50"
-                                    >
-                                      <X className="w-4 h-4" />
-                                      Cancel Booking
-                                    </button>
-                                  )}
-                                </div>
-                              </div>
+                              )}
+                              {booking.status === 'checked_in' && (
+                                <button
+                                  onClick={() => handleAction(booking._id, 'check_out')}
+                                  disabled={isUpdating}
+                                  className="btn-primary text-sm px-3 py-1.5"
+                                >
+                                  <Check className="w-4 h-4" /> Check Out
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>
-                    );
+                      );
                     })}
                   </tbody>
                 </table>
               </div>
 
-              {/* Pagination */}
               {totalPages > 1 && (
                 <div className="px-6 py-4 border-t border-gray-100 flex items-center justify-between">
                   <p className="text-sm text-gray-600">
@@ -453,7 +333,6 @@ export default function Bookings() {
         </div>
       </div>
 
-      {/* View Booking Modal */}
       {viewingBooking && (
         <div className="fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="view-modal-title">
           <div className="flex min-h-full items-center justify-center p-4">
@@ -461,7 +340,7 @@ export default function Bookings() {
             <div className="relative bg-white rounded-xl shadow-xl max-w-3xl w-full max-h-[90vh] overflow-y-auto">
               <div className="sticky top-0 bg-white border-b border-gray-200 p-4 flex items-center justify-between">
                 <h2 id="view-modal-title" className="text-xl font-semibold text-gray-900">
-                  Booking Details: {viewingBooking.bookingNumber || viewingBooking._id.toString().slice(-8).toUpperCase()}
+                  Booking Details: {viewingBooking.bookingId || 'N/A'}
                 </h2>
                 <button onClick={() => setViewingBooking(null)} className="p-2 text-gray-500 hover:text-gray-700 rounded-lg hover:bg-gray-100">
                   <X className="w-5 h-5" />
@@ -469,32 +348,30 @@ export default function Bookings() {
               </div>
 
               <div className="p-6 space-y-6">
-                {/* Status */}
                 <div className="flex items-center gap-4 p-4 bg-gray-50 rounded-lg">
-                  <span className={`${getStatusConfig(viewingBooking.status).color} text-lg`}>
-                    {getStatusConfig(viewingBooking.status).label}
+                  <span className={`${statusOf(viewingBooking.status).color} text-lg`}>
+                    {statusOf(viewingBooking.status).label}
                   </span>
-                  <span className={getPaymentStatusBadge(viewingBooking.paymentStatus)}>
-                    Payment: {viewingBooking.paymentStatus}
+                  <span className={`badge ${PAYMENT_BADGE[viewingBooking.payment?.status] || 'badge-gray'}`}>
+                    Payment: {(viewingBooking.payment?.status || 'awaiting_payment').replace(/_/g, ' ')}
                   </span>
                 </div>
 
-                {/* Guest Info */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
                     <h4 className="font-medium text-gray-900 mb-2">Guest Information</h4>
                     <dl className="space-y-2 text-sm">
                       <div className="flex justify-between">
                         <dt className="text-gray-500">Name</dt>
-                        <dd className="font-medium">{viewingBooking.customerName || 'N/A'}</dd>
+                        <dd className="font-medium">{viewingBooking.customer?.fullName || 'N/A'}</dd>
                       </div>
                       <div className="flex justify-between">
                         <dt className="text-gray-500">Phone</dt>
-                        <dd>{viewingBooking.customerPhone || 'N/A'}</dd>
+                        <dd>{viewingBooking.customer?.phone || viewingBooking.contactPhone || 'N/A'}</dd>
                       </div>
                       <div className="flex justify-between">
                         <dt className="text-gray-500">Email</dt>
-                        <dd>{viewingBooking.customerEmail || 'N/A'}</dd>
+                        <dd>{viewingBooking.customer?.email || viewingBooking.contactEmail || 'N/A'}</dd>
                       </div>
                     </dl>
                   </div>
@@ -511,81 +388,78 @@ export default function Bookings() {
                       </div>
                       <div className="flex justify-between">
                         <dt className="text-gray-500">Nights</dt>
-                        <dd>{Math.ceil((parseISO(viewingBooking.checkOutDate) - parseISO(viewingBooking.checkInDate)) / (1000 * 60 * 60 * 24))}</dd>
+                        <dd>{viewingBooking.nights || 1}</dd>
                       </div>
                       <div className="flex justify-between">
                         <dt className="text-gray-500">Rooms</dt>
-                        <dd>{viewingBooking.numberOfRooms}</dd>
+                        <dd>{viewingBooking.rooms}</dd>
                       </div>
                       <div className="flex justify-between">
                         <dt className="text-gray-500">Guests</dt>
-                        <dd>{viewingBooking.numberOfGuests}</dd>
+                        <dd>{viewingBooking.guests?.total || ((viewingBooking.guests?.adults || 0) + (viewingBooking.guests?.children || 0))}</dd>
                       </div>
                     </dl>
                   </div>
                 </div>
 
-                {/* Room & Property */}
                 <div>
                   <h4 className="font-medium text-gray-900 mb-2">Room & Property</h4>
                   <dl className="space-y-2 text-sm">
                     <div className="flex justify-between">
                       <dt className="text-gray-500">Room Category</dt>
-                      <dd className="font-medium">{viewingBooking.roomCategoryName || viewingBooking.roomCategory?.name || 'N/A'}</dd>
+                      <dd className="font-medium">{viewingBooking.roomCategory?.name || 'N/A'}</dd>
                     </div>
                     <div className="flex justify-between">
                       <dt className="text-gray-500">Property</dt>
-                      <dd>{viewingBooking.lodgeName || viewingBooking.lodge?.name || 'N/A'}</dd>
-                    </div>
-                    <div className="flex justify-between">
-                      <dt className="text-gray-500">Room Type</dt>
-                      <dd>{viewingBooking.roomCategoryType || 'N/A'}</dd>
+                      <dd>{viewingBooking.lodge?.name || 'N/A'}</dd>
                     </div>
                   </dl>
                 </div>
 
-                {/* Payment */}
                 <div className="border-t border-gray-100 pt-4">
                   <h4 className="font-medium text-gray-900 mb-2">Payment Details</h4>
                   <dl className="space-y-2 text-sm">
                     <div className="flex justify-between">
                       <dt className="text-gray-500">Total Amount</dt>
-                      <dd className="font-medium text-lg">₹{viewingBooking.totalAmount.toLocaleString('en-IN')}</dd>
+                      <dd className="font-medium text-lg">₹{(viewingBooking.pricing?.totalAmount || 0).toLocaleString('en-IN')}</dd>
                     </div>
                     <div className="flex justify-between">
-                      <dt className="text-gray-500">Advance Paid</dt>
-                      <dd>₹{viewingBooking.advancePaid.toLocaleString('en-IN')}</dd>
+                      <dt className="text-gray-500">Advance Amount</dt>
+                      <dd>₹{(viewingBooking.pricing?.advanceAmount || 0).toLocaleString('en-IN')}</dd>
                     </div>
                     <div className="flex justify-between">
                       <dt className="text-gray-500">Balance Due</dt>
-                      <dd className="font-medium text-red-600">₹{(viewingBooking.totalAmount - viewingBooking.advancePaid).toLocaleString('en-IN')}</dd>
+                      <dd className="font-medium text-red-600">₹{(viewingBooking.pricing?.remainingAmount || 0).toLocaleString('en-IN')}</dd>
                     </div>
-                    <div className="flex justify-between">
-                      <dt className="text-gray-500">Payment Method</dt>
-                      <dd className="capitalize">{viewingBooking.paymentMethod || 'N/A'}</dd>
-                    </div>
-                    {viewingBooking.paymentReference && (
+                    {viewingBooking.payment?.upi?.transactionRef && (
                       <div className="flex justify-between">
-                        <dt className="text-gray-500">Reference</dt>
-                        <dd className="font-mono">{viewingBooking.paymentReference}</dd>
+                        <dt className="text-gray-500">Transaction Ref</dt>
+                        <dd className="font-mono">{viewingBooking.payment.upi.transactionRef}</dd>
                       </div>
                     )}
                   </dl>
                 </div>
 
-                {/* Special Requests */}
                 {viewingBooking.specialRequests && (
                   <div>
                     <h4 className="font-medium text-gray-900 mb-2">Special Requests</h4>
                     <p className="text-gray-700 bg-gray-50 p-4 rounded-lg">{viewingBooking.specialRequests}</p>
                   </div>
                 )}
-              </div>
 
-              <div className="sticky bottom-0 bg-white border-t border-gray-100 p-4 flex justify-end">
-                <button onClick={() => setViewingBooking(null)} className="btn-secondary">
-                  Close
-                </button>
+                <div className="flex justify-end gap-3">
+                  {viewingBooking.status === 'confirmed' && (
+                    <button onClick={() => handleAction(viewingBooking._id, 'check_in')} className="btn-primary">
+                      Check In
+                    </button>
+                  )}
+                  {viewingBooking.status === 'checked_in' && (
+                    <button onClick={() => handleAction(viewingBooking._id, 'check_out')} className="btn-primary">
+                      Check Out
+                    </button>
+                  )}
+                  <button onClick={() => setViewingBooking(null)} className="btn-secondary">Close</button>
+                </div>
               </div>
             </div>
           </div>

@@ -79,7 +79,7 @@ const requireLodgeOwnership = async (req, res, next) => {
   try {
     const Lodge = require('../models/Lodge');
 
-    const lodgeId = req.params.lodgeId || req.body.lodgeId || req.query.lodgeId;
+    const lodgeId = req.params.lodgeId || req.params.id || req.body.lodgeId || req.query.lodgeId;
 
     if (!lodgeId) {
       return res.status(400).json({
@@ -120,7 +120,13 @@ const requireRoomCategoryOwnership = async (req, res, next) => {
   try {
     const RoomCategory = require('../models/RoomCategory');
 
-    const categoryId = req.params.categoryId || req.body.roomCategory || req.query.roomCategory;
+    const categoryId =
+      req.params.categoryId ||
+      req.params.id ||
+      req.body.roomCategoryId ||
+      req.body.roomCategory ||
+      req.query.roomCategoryId ||
+      req.query.roomCategory;
 
     if (!categoryId) {
       return res.status(400).json({

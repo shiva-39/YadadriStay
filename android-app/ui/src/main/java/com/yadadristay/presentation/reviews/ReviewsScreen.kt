@@ -1,5 +1,7 @@
 package com.yadadristay.presentation.reviews
 
+import com.yadadristay.ui.theme.Brand
+import androidx.compose.foundation.shape.CircleShape
 import com.yadadristay.presentation.components.Str
 
 import androidx.compose.foundation.background
@@ -37,6 +39,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.yadadristay.presentation.components.rememberSyncTick
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -60,6 +63,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.RateReview
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
@@ -74,8 +78,9 @@ fun ReviewsScreen(
     onNavigate: (NavigationRoute) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val syncTick = rememberSyncTick()
 
-    androidx.compose.runtime.LaunchedEffect(lodgeId) {
+    androidx.compose.runtime.LaunchedEffect(lodgeId, syncTick) {
         viewModel.loadReviews(lodgeId)
     }
 
@@ -387,10 +392,13 @@ fun ReviewCard(
     review: ReviewUiModel,
     modifier: Modifier = Modifier.fillMaxWidth()
 ) {
+    // Review card: white, 16dp radius, hairline border.
     Card(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        shape = RoundedCornerShape(Brand.RadiusCard),
+        colors = CardDefaults.cardColors(containerColor = Brand.Surface),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Divider),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -409,20 +417,15 @@ fun ReviewCard(
                     Box(
                         modifier = Modifier
                             .size(40.dp)
-                            .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(20.dp)),
+                            .background(Brand.PrimaryTint, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (review.userAvatar.isNotBlank()) {
-                            // Load avatar
-                            Text(text = "👤", fontSize = 20.sp)
-                        } else {
-                            Text(
-                                text = review.userName.first().uppercase(),
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
+                        Text(
+                            text = review.userName.firstOrNull()?.uppercase() ?: "?",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Brand.Primary
+                        )
                     }
                     androidx.compose.foundation.layout.Spacer(modifier = Modifier.width(12.dp))
                     Column(
@@ -431,13 +434,13 @@ fun ReviewCard(
                         Text(
                             text = review.userName,
                             fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            fontWeight = FontWeight.Bold,
+                            color = Brand.TextPrimary
                         )
                         Text(
                             text = review.date,
                             fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = Brand.TextSecondary
                         )
                     }
                 }
@@ -515,7 +518,12 @@ fun ReviewCard(
                                 .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(8.dp)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(text = "📷", fontSize = 24.sp)
+                            Icon(
+                                imageVector = Icons.Filled.Image,
+                                contentDescription = null,
+                                tint = Brand.Primary.copy(alpha = 0.6f),
+                                modifier = Modifier.size(26.dp)
+                            )
                         }
                     }
                 }
@@ -527,29 +535,6 @@ fun ReviewCard(
                 LodgeResponseCard(response = review.lodgeResponse!!)
             }
 
-            // Helpful button
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
-                TextButton(onClick = { /* Mark helpful */ }) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.ThumbUp,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp).padding(end = 4.dp)
-                        )
-                        Text(
-                            text = "Helpful",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
         }
     }
 }

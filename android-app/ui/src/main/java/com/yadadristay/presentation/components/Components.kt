@@ -6,6 +6,7 @@ import com.yadadristay.presentation.common.LodgeUiModel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -46,6 +47,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
@@ -58,9 +60,11 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Hotel
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Star
 import android.content.Context
+import com.yadadristay.ui.theme.Brand
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
@@ -94,17 +98,29 @@ fun YadadriButton(
     contentPadding: androidx.compose.foundation.layout.PaddingValues = androidx.compose.foundation.layout.PaddingValues(horizontal = 24.dp, vertical = 12.dp),
     isLoading: Boolean = false
 ) {
+    // Standard 54dp pill button, forest fill, warm disabled state.
+    val isPrimaryFill = colors.containerColor == MaterialTheme.colorScheme.primary
     androidx.compose.material3.Button(
         onClick = onClick,
-        modifier = modifier,
+        modifier = modifier.height(54.dp),
         enabled = enabled && !isLoading,
-        colors = colors,
+        shape = RoundedCornerShape(Brand.RadiusButton),
+        colors = if (isPrimaryFill) {
+            ButtonDefaults.buttonColors(
+                containerColor = Brand.Primary,
+                contentColor = Brand.Surface,
+                disabledContainerColor = Brand.Divider,
+                disabledContentColor = Brand.TextSecondary
+            )
+        } else colors,
+        elevation = androidx.compose.material3.ButtonDefaults.buttonElevation(defaultElevation = if (isPrimaryFill) 1.dp else 0.dp),
         contentPadding = contentPadding
     ) {
         if (isLoading) {
             CircularProgressIndicator(
                 modifier = Modifier.size(20.dp),
-                color = MaterialTheme.colorScheme.onPrimary
+                color = Brand.Surface,
+                strokeWidth = 2.dp
             )
         } else if (icon != null) {
             Row(
@@ -118,13 +134,15 @@ fun YadadriButton(
                 )
                 Text(
                     text = text,
-                    fontWeight = FontWeight.Medium
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold
                 )
             }
         } else {
             Text(
                 text = text,
-                fontWeight = FontWeight.Medium
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold
             )
         }
     }
@@ -142,8 +160,9 @@ fun YadadriOutlinedButton(
 ) {
     OutlinedButton(
         onClick = onClick,
-        modifier = modifier,
+        modifier = modifier.height(54.dp),
         enabled = enabled,
+        shape = RoundedCornerShape(Brand.RadiusButton),
         colors = colors,
         contentPadding = contentPadding
     ) {
@@ -185,9 +204,10 @@ fun SectionHeader(
     ) {
         Text(
             text = title,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
+            fontFamily = FontFamily.Serif,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Normal,
+            color = Brand.TextPrimary
         )
         actionText?.let { text ->
             onActionClick?.let { click ->
@@ -195,8 +215,8 @@ fun SectionHeader(
                     Text(
                         text = text,
                         fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.primary
+                        fontWeight = FontWeight.Bold,
+                        color = Brand.Primary
                     )
                 }
             }
@@ -220,22 +240,31 @@ fun EmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(64.dp)
-        )
+        Box(
+            modifier = Modifier
+                .size(84.dp)
+                .background(Brand.PrimaryTint, RoundedCornerShape(Brand.RadiusCard)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = Brand.Primary,
+                modifier = Modifier.size(38.dp)
+            )
+        }
         Text(
             text = title,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
+            fontSize = 18.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = Brand.TextPrimary,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
         Text(
             text = message,
             fontSize = 14.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            lineHeight = 20.sp,
+            color = Brand.TextSecondary,
             textAlign = TextAlign.Center
         )
         actionText?.let { text ->
@@ -430,34 +459,50 @@ fun YadadriTextField(
     singleLine: Boolean = true,
     maxLines: Int = 1
 ) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text = label,
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+    // 52dp filled input, 12dp radius, soft neutral fill, brand focus ring.
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (label.isNotBlank()) {
+            Text(
+                text = label,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                color = Brand.TextPrimary
+            )
+        }
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
-            label = { Text(text = placeholder) },
-            leadingIcon = { leadingIcon?.let { Icon(imageVector = it, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp).padding(end = 8.dp)) } },
-            trailingIcon = { trailingIcon?.let { IconButton(onClick = trailingIconClick ?: {}) { Icon(imageVector = it, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp)) } } },
+            placeholder = {
+                Text(
+                    text = placeholder,
+                    fontSize = 14.sp,
+                    color = Brand.TextSecondary
+                )
+            },
+            leadingIcon = { leadingIcon?.let { Icon(imageVector = it, contentDescription = null, tint = Brand.TextSecondary, modifier = Modifier.size(20.dp)) } },
+            trailingIcon = { trailingIcon?.let { IconButton(onClick = trailingIconClick ?: {}) { Icon(imageVector = it, contentDescription = null, tint = Brand.TextSecondary, modifier = Modifier.size(20.dp)) } } },
             keyboardOptions = keyboardOptions,
             visualTransformation = visualTransformation,
             singleLine = singleLine,
             maxLines = maxLines,
             isError = isError,
+            shape = RoundedCornerShape(Brand.RadiusInput),
+            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, color = Brand.TextPrimary),
             modifier = Modifier.fillMaxWidth(),
             colors = TextFieldDefaults.outlinedTextFieldColors(
-                containerColor = MaterialTheme.colorScheme.surface,
-                cursorColor = MaterialTheme.colorScheme.primary
+                containerColor = Brand.InputFill,
+                cursorColor = Brand.Primary,
+                focusedBorderColor = Brand.Primary,
+                unfocusedBorderColor = Color.Transparent,
+                disabledBorderColor = Color.Transparent,
+                errorBorderColor = Brand.Destructive
             )
         )
         if (isError && errorText != null) {
             Text(
                 text = errorText,
                 fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.error
+                color = Brand.Destructive
             )
         }
     }
@@ -471,152 +516,156 @@ fun LodgeCard(
     onFavoriteClick: () -> Unit,
     modifier: Modifier = Modifier.fillMaxWidth()
 ) {
+    // White card, 16dp radius, hairline border, 16:10 image with overlay badges.
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+        shape = RoundedCornerShape(Brand.RadiusCard),
+        colors = CardDefaults.cardColors(containerColor = Brand.Surface),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Divider),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         onClick = onClick
     ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(0.dp)
-        ) {
-            // Image
+        Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(180.dp),
-                contentAlignment = Alignment.TopEnd
+                    .aspectRatio(16f / 10f),
             ) {
-                // Placeholder for Coil image loading
+                // Image placeholder.
                 Box(
-                    modifier = Modifier.fillMaxSize()
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                ) {
-                    Text(
-                        text = "🏨",
-                        fontSize = 48.sp,
-                        modifier = Modifier.padding(16.dp)
-                    )
-                }
-
-                // Favorite button
-                IconButton(
-                    onClick = onFavoriteClick
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Brand.PrimaryTint),
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = if (lodge.isFavorite)
-                            Icons.Filled.Favorite
-                        else
-                            Icons.Filled.FavoriteBorder,
-                        contentDescription = "Favorite",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(24.dp).padding(12.dp)
+                        imageVector = Icons.Filled.Hotel,
+                        contentDescription = null,
+                        tint = Brand.Primary.copy(alpha = 0.45f),
+                        modifier = Modifier.size(56.dp)
                     )
                 }
 
-                // Rating badge
+                // Frosted wishlist heart, top-right.
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(10.dp)
+                        .size(36.dp)
+                        .background(Color(0x66000000), androidx.compose.foundation.shape.CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    IconButton(onClick = onFavoriteClick, modifier = Modifier.size(36.dp)) {
+                        Icon(
+                            imageVector = if (lodge.isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                            contentDescription = "Favorite",
+                            tint = if (lodge.isFavorite) Brand.Accent else Brand.Surface,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                // Star rating pill, top-left.
                 if (lodge.rating > 0) {
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .padding(12.dp)
-                            .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(8.dp))
+                            .align(Alignment.TopStart)
+                            .padding(10.dp)
+                            .background(Brand.Surface.copy(alpha = 0.94f), RoundedCornerShape(Brand.RadiusPill))
                             .padding(horizontal = 8.dp, vertical = 4.dp),
-                        contentAlignment = Alignment.Center
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Filled.Star,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = String.format("%.1f", lodge.rating),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Filled.Star,
+                            contentDescription = null,
+                            tint = Brand.Amber,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = String.format("%.1f", lodge.rating),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Brand.TextPrimary
+                        )
                     }
                 }
             }
 
-            // Details
             Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top
                 ) {
                     Text(
                         text = lodge.name,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 20.sp,
+                        fontFamily = FontFamily.Serif,
+                        fontWeight = FontWeight.Normal,
+                        color = Brand.TextPrimary,
                         maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp)
                     )
-                    Text(
-                        text = "₹${lodge.pricePerNight}/night",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            text = "₹${lodge.pricePerNight}",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Brand.Primary
+                        )
+                        Text(
+                            text = "/night",
+                            fontSize = 12.sp,
+                            color = Brand.TextSecondary
+                        )
+                    }
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Filled.LocationOn,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp).padding(end = 4.dp)
+                        tint = Brand.TextSecondary,
+                        modifier = Modifier.size(14.dp)
                     )
                     Text(
                         text = lodge.location,
                         fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = Brand.TextSecondary,
                         maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 2.dp)
                     )
                 }
 
-                // Amenities
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    lodge.amenities.take(4).forEach { amenity ->
-                        // Use a simple Box instead of Chip
+                // Up to 3 amenity chips.
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    lodge.amenities.take(3).forEach { amenity ->
                         Box(
                             modifier = Modifier
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(16.dp))
+                                .background(Brand.PrimaryTint, RoundedCornerShape(Brand.RadiusPill))
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
                         ) {
                             Text(
                                 text = amenity,
                                 fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                fontWeight = FontWeight.Medium,
+                                color = Brand.Primary
                             )
                         }
                     }
-                    if (lodge.amenities.size > 4) {
-                        // Use a simple Box instead of Chip
-                        Box(
-                            modifier = Modifier
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(16.dp))
-                        ) {
-                            Text(
-                                text = "+${lodge.amenities.size - 4} more",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                            )
-                        }
+                    if (lodge.amenities.size > 3) {
+                        Text(
+                            text = "+${lodge.amenities.size - 3}",
+                            fontSize = 11.sp,
+                            color = Brand.TextSecondary,
+                            modifier = Modifier.padding(vertical = 3.dp)
+                        )
                     }
                 }
             }

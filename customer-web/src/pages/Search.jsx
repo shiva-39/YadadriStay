@@ -1,11 +1,12 @@
 import { useState, useEffect, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { 
-  Calendar, MapPin, Filter, X, ChevronDown, 
+  Search as SearchIcon, Calendar, MapPin, Filter, X, ChevronDown, 
   Bed, Users, Star, Home as HomeIcon, Building, 
   Loader2, MapPin as MapPinIcon
 } from 'lucide-react'
 import { lodgesAPI } from '../services/api'
+import { useRealtime } from '../services/sync'
 import toast from 'react-hot-toast'
 
 const AMENITIES = [
@@ -53,38 +54,27 @@ export default function Search() {
   useEffect(() => {
     const checkIn = searchParams.get('checkIn')
     const checkOut = searchParams.get('checkOut')
-    
-    // Only run effect when searchParams object or values actually change
-    const paramsChanged = searchParams !== prevSearchParams.current
-    const valuesChanged = checkIn !== prevCheckIn.current || checkOut !== prevCheckOut.current
-    
-    if (paramsChanged || valuesChanged) {
-      prevSearchParams.current = searchParams
-      prevCheckIn.current = searchParams.get('checkIn')
-      prevCheckOut.current = searchParams.get('checkOut')
-      
-      const checkIn = searchParams.get('checkIn')
-      const checkOut = searchParams.get('checkOut')
-      
-      if (checkIn && checkOut) {
-        setFilters(prev => ({ ...prev, checkIn, checkOut }))
-        searchLodges()
-      }
+    if (checkIn && checkOut) {
+      setFilters(prev => ({ ...prev, checkIn, checkOut }))
     }
   }, [searchParams])
 
-  const searchLodges = async (page = 1) => {
-    setLoading(true)
+  useEffect(() => {
+    searchLodges(filters.page)
+  }, [filters.checkIn, filters.checkOut, filters.guests, filters.rooms, filters.minPrice, filters.maxPrice, filters.amenities, filters.sortBy, filters.page])
+
+  const searchLodges = async (page = 1, { silent = false } = {}) => {
+    if (!silent) setLoading(true)
     try {
       const params = {
-        checkInDate: filters.checkIn,
-        checkOutDate: filters.checkOut,
+        checkInDate: filters.checkIn || undefined,
+        checkOutDate: filters.checkOut || undefined,
         adults: filters.guests,
         rooms: filters.rooms,
         minPrice: filters.minPrice || undefined,
         maxPrice: filters.maxPrice || undefined,
         amenities: filters.amenities.length > 0 ? filters.amenities.join(',') : undefined,
-        sortBy: filters.sortBy,
+        sort: filters.sortBy === 'relevance' ? undefined : filters.sortBy,
         page,
         limit: 12,
       }
@@ -99,6 +89,10 @@ export default function Search() {
       setLoading(false)
     }
   }
+
+  useRealtime(() => {
+    if (filters.checkIn && filters.checkOut) searchLodges(filters.page, { silent: true })
+  }, { entities: ['lodge', 'room_category', 'inventory', 'review'] })
 
   const handleFilterChange = (key, value) => {
     setFilters(prev => ({ ...prev, [key]: value, page: 1 }))
@@ -163,7 +157,7 @@ export default function Search() {
                 {[1,2,3,4,5].map(r => <option key={r} value={r}>{r} Room{r > 1 ? 's' : ''}</option>)}
               </select>
               <button type="submit" className="btn-primary px-6 flex items-center gap-2 whitespace-nowrap">
-                <Search className="w-4 h-4" aria-hidden="true" />
+                <SearchIcon className="w-4 h-4" aria-hidden="true" />
                 Search
               </button>
             </div>
@@ -269,7 +263,7 @@ export default function Search() {
                       </div>
                     )}
                     <div className="absolute top-3 right-3 bg-white/90 backdrop-blur-sm px-3 py-1 rounded-full text-sm font-semibold text-primary">
-                      {lodge.distanceFromTemple ? `${lodge.distanceFromTemple} km from Temple` : 'Near Temple'}
+                      {(lodge.address?.distanceFromTemple || lodge.distanceFromTemple) ? `${lodge.address?.distanceFromTemple || lodge.distanceFromTemple} km from Temple` : 'Near Temple'}
                     </div>
                   </div>
                   <div className="p-5">
@@ -281,11 +275,11 @@ export default function Search() {
                       {lodge.address?.city}, {lodge.address?.state}
                     </p>
                     <div className="flex items-center gap-2 mb-3">
-                      {lodge.averageRating > 0 ? (
+                      {(lodge.rating?.average || 0) > 0 ? (
                         <>
                           <Star className="w-4 h-4 fill-yellow-400 text-yellow-400" aria-hidden="true" />
-                          <span className="font-semibold">{lodge.averageRating.toFixed(1)}</span>
-                          <span className="text-gray-500 text-sm">({lodge.reviewCount} reviews)</span>
+                          <span className="font-semibold">{Number(lodge.rating.average).toFixed(1)}</span>
+                          <span className="text-gray-500 text-sm">({lodge.rating?.count || 0} reviews)</span>
                         </>
                       ) : (
                         <span className="text-gray-400 text-sm">No reviews yet</span>
@@ -293,7 +287,7 @@ export default function Search() {
                     </div>
                     <div className="flex items-center justify-between pt-3 border-t border-gray-100">
                       <div>
-                        <span className="text-2xl font-bold text-primary">₹{lodge.pricing?.basePrice || 0}</span>
+                        <span className="text-2xl font-bold text-primary">₹{lodge.pricing?.basePrice || lodge.minPrice || 0}</span>
                         <span className="text-gray-500 text-sm ml-1">/ night</span>
                       </div>
                       <span className="btn-primary px-4 py-2 text-sm">View Details</span>

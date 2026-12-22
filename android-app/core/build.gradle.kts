@@ -19,6 +19,9 @@ android {
     buildTypes {
         debug {
             buildConfigField("String", "API_ENV", "\"emulator\"")
+            // Allow a physical-phone debug build: ./gradlew assembleDebug -PapiBaseUrl=http://127.0.0.1:5000/api/
+            val apiBaseUrl = (project.findProperty("apiBaseUrl") as String?)?.trim().orEmpty()
+            buildConfigField("String", "API_BASE_URL_OVERRIDE", "\"$apiBaseUrl\"")
         }
         release {
             // Release builds talk to the deployed API, never to a developer machine.

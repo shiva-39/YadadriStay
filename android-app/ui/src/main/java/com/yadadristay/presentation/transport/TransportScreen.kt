@@ -1,5 +1,7 @@
 package com.yadadristay.presentation.transport
 
+import com.yadadristay.ui.theme.Brand
+import androidx.compose.foundation.clickable
 import com.yadadristay.presentation.components.Str
 import com.yadadristay.presentation.components.str
 import com.yadadristay.presentation.components.LoadingOverlay
@@ -39,11 +41,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.yadadristay.presentation.components.rememberSyncTick
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -82,6 +86,10 @@ fun TransportScreen(
     onNavigate: (NavigationRoute) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val syncTick = rememberSyncTick()
+    LaunchedEffect(syncTick) {
+        if (syncTick > 0) viewModel.loadRequests()
+    }
     val filteredRequests = viewModel.filteredRequests
 
     LoadingOverlay(isLoading = uiState.isLoading && uiState.requests.isEmpty()) {
@@ -180,18 +188,18 @@ fun BookTransportCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier.fillMaxWidth().padding(16.dp)
 ) {
+    // White card, 16dp radius, brand-tinted icon tile.
     Card(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer
-        ),
+        shape = RoundedCornerShape(Brand.RadiusCard),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        colors = CardDefaults.cardColors(containerColor = Brand.Surface),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Divider),
         onClick = onClick
     ) {
         Column(
             modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -199,31 +207,32 @@ fun BookTransportCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(
+                    modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
                         text = str(LocalContext.current, Str.profile_book_transport),
                         fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Brand.TextPrimary
                     )
                     Text(
                         text = "Book a ride to the temple or station",
                         fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
+                        color = Brand.TextSecondary
                     )
                 }
                 Box(
                     modifier = Modifier
-                        .size(60.dp)
-                        .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp)),
+                        .size(52.dp)
+                        .background(Brand.PrimaryTint, RoundedCornerShape(Brand.RadiusInput)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Filled.DirectionsCar,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(30.dp)
+                        tint = Brand.Primary,
+                        modifier = Modifier.size(28.dp)
                     )
                 }
             }
@@ -231,7 +240,7 @@ fun BookTransportCard(
             Text(
                 text = "Cabs, autos and buses around Yadagirigutta",
                 fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                color = Brand.TextSecondary
             )
         }
     }
@@ -254,18 +263,24 @@ fun TransportFilterChips(
         ) {
             items(TransportFilter.values()) { filter ->
                 val isSelected = selectedFilter == filter
-                FilterChip(
-                    onClick = { onFilterClick(filter) },
-                    modifier = Modifier.height(40.dp),
-                    label = {
-                        Text(
-                            text = filter.displayName,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium
+                Box(
+                    modifier = Modifier
+                        .height(38.dp)
+                        .background(
+                            if (isSelected) Brand.Primary else Brand.Surface,
+                            RoundedCornerShape(Brand.RadiusPill)
                         )
-                    },
-                    selected = isSelected
-                )
+                        .clickable { onFilterClick(filter) }
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = filter.displayName,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (isSelected) Color.White else Brand.TextSecondary
+                    )
+                }
             }
         }
     }
@@ -278,10 +293,13 @@ fun TransportCard(
     onCancelClick: (String) -> Unit,
     modifier: Modifier = Modifier.fillMaxWidth()
 ) {
+    // White card, 16dp radius, hairline border.
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+        shape = RoundedCornerShape(Brand.RadiusCard),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        colors = CardDefaults.cardColors(containerColor = Brand.Surface),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Divider),
         onClick = onClick
     ) {
         Column(
@@ -311,15 +329,15 @@ fun TransportCard(
                             )
                             Text(
                                 text = request.vehicleType.displayName,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Brand.TextPrimary
                             )
                         }
                         Text(
                             text = request.route,
                             fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = Brand.TextSecondary
                         )
                     }
                     TransportStatusChip(status = request.status)
@@ -415,24 +433,24 @@ fun TransportCard(
 @Composable
 fun TransportStatusChip(status: TransportStatus) {
     val (bgColor, textColor) = when (status) {
-        TransportStatus.PENDING -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
-        TransportStatus.CONFIRMED -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
-        TransportStatus.ARRANGED, TransportStatus.IN_PROGRESS -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
-        TransportStatus.COMPLETED -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
-        TransportStatus.CANCELLED -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
+        TransportStatus.PENDING -> Color(0xFFFEF3C7) to Color(0xFF92400E)
+        TransportStatus.CONFIRMED -> Color(0xFFDCFCE7) to Color(0xFF166534)
+        TransportStatus.ARRANGED, TransportStatus.IN_PROGRESS -> Brand.PrimaryTint to Brand.Primary
+        TransportStatus.COMPLETED -> Color(0xFFF1F5F9) to Brand.TextSecondary
+        TransportStatus.CANCELLED -> Color(0xFFFEE2E2) to Color(0xFF991B1B)
     }
 
     Box(
         modifier = Modifier
-            .padding(horizontal = 8.dp, vertical = 4.dp)
-            .background(bgColor, RoundedCornerShape(20.dp))
-            .padding(horizontal = 12.dp, vertical = 4.dp),
+            .padding(horizontal = 4.dp, vertical = 4.dp)
+            .background(bgColor, RoundedCornerShape(Brand.RadiusPill))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = status.displayName,
             fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
+            fontWeight = FontWeight.Bold,
             color = textColor
         )
     }

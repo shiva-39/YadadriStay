@@ -43,6 +43,11 @@ interface ApiService {
     @GET("auth/me")
     suspend fun getCurrentUser(): Response<ApiResponse<UserEnvelope>>
 
+    // ------------------------------------------------------------------ Sync
+    /** Public change feed used to refresh screens when data changes elsewhere. */
+    @GET("sync/state")
+    suspend fun getSyncState(): Response<ApiResponse<SyncStateData>>
+
     // ---------------------------------------------------------------- Lodges
     @GET("lodges")
     suspend fun searchLodges(
@@ -139,7 +144,7 @@ interface ApiService {
         @Header("Authorization") authHeader: String,
         @Path("id") id: String,
         @Body request: CancelBookingRequest
-    ): Response<ApiResponse<BookingEnvelope>>
+    ): Response<ApiResponse<CancelBookingEnvelope>>
 
     @POST("bookings/{id}/rebook")
     suspend fun rebookBooking(

@@ -19,6 +19,7 @@ const TransportRequest = require('../models/TransportRequest');
 const Notification = require('../models/Notification');
 const ActivityLog = require('../models/ActivityLog');
 const { uploadProfileImage: uploadProfileImageUtil } = require('../utils/cloudinary');
+const { storeImage } = require('../utils/media');
 const { NotFoundError, ForbiddenError } = require('../utils/errors');
 
 /**
@@ -205,15 +206,15 @@ const uploadProfileImage = async (req, res) => {
   }
 
   try {
-    const result = await uploadProfileImageUtil(req.file.buffer, user._id.toString());
+    const result = await storeImage(req.file, (buffer) => uploadProfileImageUtil(buffer, user._id.toString()));
 
-    user.profileImage = result.secure_url;
+    user.profileImage = result.url;
     await user.save();
 
     res.json({
       success: true,
       message: 'Profile image updated',
-      data: { profileImage: result.secure_url },
+      data: { profileImage: result.url },
     });
   } catch (error) {
     console.error('Profile image upload error:', error);

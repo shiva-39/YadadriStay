@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
+import { useRealtime } from '../services/sync';
 import toast from 'react-hot-toast';
 import {
   Plus,
@@ -104,7 +105,7 @@ export default function RoomCategories() {
 
   const fetchLodges = async () => {
     try {
-      const response = await api.get('/lodges?isActive=true');
+      const response = await api.get('/lodges/owner');
       const lodgesData = response.data.data?.lodges || [];
       setLodges(lodgesData);
       if (lodgesData.length > 0 && !selectedLodgeId) {
@@ -116,10 +117,10 @@ export default function RoomCategories() {
     }
   };
 
-  const fetchCategories = async () => {
-    setLoading(true);
+  const fetchCategories = async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
-      const response = await api.get(`/room-categories?lodge=${selectedLodgeId}`);
+      const response = await api.get('/rooms/owner', { params: { lodgeId: selectedLodgeId } });
       setCategories(response.data.data?.categories || []);
     } catch (error) {
       console.error('Failed to fetch categories:', error);
@@ -128,6 +129,10 @@ export default function RoomCategories() {
       setLoading(false);
     }
   };
+
+  useRealtime(() => {
+    if (selectedLodgeId) fetchCategories({ silent: true });
+  }, { entities: ['room_category', 'room', 'lodge', 'inventory'] });
 
   const handleLodgeChange = (e) => {
     const id = e.target.value;
@@ -203,13 +208,28 @@ export default function RoomCategories() {
 
     setSaving(true);
     try {
-      const payload = { ...formData, lodge: selectedLodgeId };
+      const payload = {
+        ...formData,
+        lodgeId: selectedLodgeId,
+        capacity: {
+          adults: parseInt(formData.capacity.adults) || 1,
+          children: parseInt(formData.capacity.children) || 0,
+          maxOccupancy: parseInt(formData.capacity.maxOccupancy) || 1,
+        },
+        pricing: {
+          ...formData.pricing,
+          basePrice: Number(formData.pricing.basePrice) || 0,
+          weekendPrice: Number(formData.pricing.weekendPrice) || 0,
+          holidayPrice: Number(formData.pricing.holidayPrice) || 0,
+        },
+        totalRooms: parseInt(formData.totalRooms) || 1,
+      };
       let response;
       if (editingCategory) {
-        response = await api.put(`/room-categories/${editingCategory._id}`, payload);
+        response = await api.put(`/rooms/owner/${editingCategory._id}`, payload);
         toast.success('Room category updated successfully!');
       } else {
-        response = await api.post('/room-categories', payload);
+        response = await api.post('/rooms/owner', payload);
         toast.success('Room category created successfully!');
       }
       closeModal();
@@ -233,7 +253,7 @@ export default function RoomCategories() {
     if (!window.confirm('Are you sure you want to delete this room category?')) return;
 
     try {
-      await api.delete(`/room-categories/${categoryId}`);
+      await api.delete(`/rooms/owner/${categoryId}`);
       toast.success('Room category deleted successfully!');
       fetchCategories();
     } catch (error) {

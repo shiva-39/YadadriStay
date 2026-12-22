@@ -9,6 +9,7 @@ const Lodge = require('../models/Lodge');
 const Notification = require('../models/Notification');
 const ActivityLog = require('../models/ActivityLog');
 const { uploadReviewImage, deleteFile } = require('../utils/cloudinary');
+const { storeImage } = require('../utils/media');
 const { NotFoundError, ForbiddenError, BadRequestError, ConflictError } = require('../utils/errors');
 
 /**
@@ -39,10 +40,10 @@ const createReview = async (req, res) => {
   if (req.files && req.files.images) {
     for (let i = 0; i < req.files.images.length; i++) {
       const file = req.files.images[i];
-      const result = await uploadReviewImage(file.buffer, `review_${bookingId}_${i}`);
+      const result = await storeImage(file, (buffer) => uploadReviewImage(buffer, `review_${bookingId}_${i}`));
       images.push({
-        url: result.secure_url,
-        publicId: result.public_id,
+        url: result.url,
+        publicId: result.publicId,
       });
     }
   }

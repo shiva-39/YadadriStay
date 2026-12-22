@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { Calendar, MapPin, Heart, AlertCircle, Loader2 } from 'lucide-react'
 import { bookingsAPI } from '../services/api'
+import { useRealtime } from '../services/sync'
 import { useAuth } from '../context/AuthContext'
 import toast from 'react-hot-toast'
 
@@ -37,11 +38,11 @@ export default function MyBookings() {
     }
   }, [isAuthenticated])
 
-  const loadBookings = async () => {
-    setLoading(true)
+  const loadBookings = async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true)
     try {
-      const response = await bookingsAPI.getMyBookings({ status: activeTab === 'upcoming' ? 'upcoming' : 'past' })
-      setBookings(response.data.data.items || response.data.data.bookings || response.data.data || [])
+      const response = await bookingsAPI.getMyBookings({ limit: 100 })
+      setBookings(response.data.data?.bookings || [])
     } catch (error) {
       console.error('Failed to load bookings:', error)
       toast.error('Failed to load bookings')
@@ -49,6 +50,15 @@ export default function MyBookings() {
       setLoading(false)
     }
   }
+
+  useRealtime(() => {
+    if (isAuthenticated) loadBookings({ silent: true })
+  }, { entities: ['booking', 'payment'] })
+
+  const upcomingStatuses = ['pending_payment', 'pending_verification', 'confirmed', 'checked_in']
+  const visibleBookings = bookings.filter((b) =>
+    activeTab === 'upcoming' ? upcomingStatuses.includes(b.status) : !upcomingStatuses.includes(b.status)
+  )
 
   const formatDate = (dateStr) => {
     if (!dateStr) return ''
@@ -119,7 +129,7 @@ export default function MyBookings() {
           </div>
         ) : (
           <>
-            {bookings.length === 0 ? (
+            {visibleBookings.length === 0 ? (
               <div className="text-center py-16">
                 <div className="w-16 h-16 mx-auto mb-4 bg-gray-100 rounded-full flex items-center justify-center">
                   <span className="text-4xl">📅</span>
@@ -138,7 +148,7 @@ export default function MyBookings() {
               </div>
             ) : (
               <div className="space-y-4">
-                {bookings.map(booking => (
+                {visibleBookings.map(booking => (
                   <Link key={booking._id || booking.id} to={`/booking/${booking._id || booking.id}`} className="card p-5 hover:shadow-md transition-shadow">
                     <div className="flex flex-col md:flex-row md:items-center gap-4">
                       <div className="relative w-full md:w-32 h-32 md:h-24 rounded-lg overflow-hidden bg-gray-100 flex-shrink-0">
@@ -160,8 +170,8 @@ export default function MyBookings() {
                         </div>
                         <div className="flex flex-wrap gap-4 text-sm text-gray-600">
                           <span className="flex items-center gap-1"><Calendar className="w-4 h-4" /> {booking.checkInDate ? formatDate(booking.checkInDate) : '—'} – {booking.checkOutDate ? formatDate(booking.checkOutDate) : '—'}</span>
-                          <span className="flex items-center gap-1">🛏️ {booking.rooms || 1} Room{booking.rooms > 1 ? 's' : ''}</span>
-                          <span className="flex items-center gap-1">👥 {booking.guests || 1} Guest{booking.guests > 1 ? 's' : ''}</span>
+                          <span className="flex items-center gap-1">🛏️ {booking.rooms || 1} Room{(booking.rooms || 1) > 1 ? 's' : ''}</span>
+                          <span className="flex items-center gap-1">👥 {booking.guests?.total || 1} Guest{(booking.guests?.total || 1) > 1 ? 's' : ''}</span>
                         </div>
                         <div className="flex items-center justify-between mt-2 pt-2 border-t border-gray-100">
                           <div className="text-right">

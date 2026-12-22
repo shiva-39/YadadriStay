@@ -21,6 +21,9 @@ const path = require('path');
 const { connectDB } = require('./config/database');
 const { errorHandler, notFound } = require('./middleware/errorHandler');
 const { setupSocketHandlers } = require('./utils/socket');
+const syncRoutes = require('./routes/sync');
+const { trackChanges } = require('./utils/sync');
+const { startBookingExpiryJob, stopBookingExpiryJob } = require('./jobs/bookingExpiry');
 
 // Import routes
 const authRoutes = require('./routes/auth');
@@ -47,14 +50,11 @@ const app = express();
 const httpServer = createServer(app);
 
 // Socket.IO setup
+// Live sync events carry no personal data, so every web/mobile origin may listen.
 const io = new Server(httpServer, {
   cors: {
-    origin: [
-      process.env.ADMIN_DASHBOARD_URL,
-      process.env.OWNER_DASHBOARD_URL,
-    ].filter(Boolean),
+    origin: '*',
     methods: ['GET', 'POST'],
-    credentials: true,
   },
 });
 
@@ -71,19 +71,31 @@ app.use(helmet({
 // CORS configuration
 const corsOptions = {
   origin: function (origin, callback) {
+    const cleanOrigin = String(origin || '').replace(/\/$/, '');
     const allowedOrigins = [
       process.env.ADMIN_DASHBOARD_URL,
       process.env.OWNER_DASHBOARD_URL,
+      process.env.CUSTOMER_WEB_URL,
       'http://localhost:3000',
       'http://localhost:5173',
       'http://localhost:5174',
       'http://localhost:5175',
-    ].filter(Boolean);
+      'http://localhost:5176',
+      'http://localhost:5177',
+    ]
+      .filter(Boolean)
+      .flatMap((value) => String(value).split(','))
+      .map((value) => value.trim().replace(/\/$/, ''))
+      .filter(Boolean);
 
     // Allow requests with no origin (mobile apps, Postman, etc.)
     if (!origin) return callback(null, true);
 
-    if (allowedOrigins.includes(origin)) {
+    const isLocalDevOrigin =
+      process.env.NODE_ENV !== 'production' &&
+      /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(cleanOrigin);
+
+    if (allowedOrigins.includes(cleanOrigin) || isLocalDevOrigin) {
       callback(null, true);
     } else {
       callback(new Error('Not allowed by CORS'));
@@ -106,6 +118,11 @@ app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());
 app.use(compression());
+
+// Live sync: public state endpoint (mounted before the rate limiter so
+// clients can poll it cheaply) and a change broadcast after every write.
+app.use('/api/sync', syncRoutes);
+app.use('/api', trackChanges);
 
 // Rate limiting configuration
 const isTestEnv = process.env.NODE_ENV === 'test';
@@ -133,7 +150,7 @@ if (!disableRateLimit) {
   app.use('/api/', limiter);
 
   // Stricter rate limiting for auth endpoints - relaxed for development and test
-  const authMaxRequests = isTestEnv ? 1000 : isDevelopment ? 100 : 10;
+  const authMaxRequests = isTestEnv ? 1000 : isDevelopment ? 100 : (parseInt(process.env.AUTH_RATE_LIMIT_MAX_REQUESTS) || 50);
   const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     max: authMaxRequests,
@@ -202,6 +219,9 @@ const startServer = async () => {
   try {
     await connectDB();
 
+    // Expire unpaid bookings after 10 minutes and release their rooms.
+    startBookingExpiryJob(io);
+
     httpServer.listen(PORT, () => {
       console.log(`
 ╔══════════════════════════════════════════════════════════════╗
@@ -223,6 +243,7 @@ const startServer = async () => {
 // Handle graceful shutdown
 process.on('SIGTERM', async () => {
   console.log('SIGTERM received. Shutting down gracefully...');
+  stopBookingExpiryJob();
   httpServer.close(async () => {
     await mongoose.connection.close();
     console.log('Server closed. Database connection closed.');
@@ -232,6 +253,7 @@ process.on('SIGTERM', async () => {
 
 process.on('SIGINT', async () => {
   console.log('SIGINT received. Shutting down gracefully...');
+  stopBookingExpiryJob();
   httpServer.close(async () => {
     await mongoose.connection.close();
     console.log('Server closed. Database connection closed.');

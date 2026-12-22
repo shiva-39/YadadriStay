@@ -208,8 +208,10 @@ settlementSchema.statics.createFromPayment = async function (payment) {
     bankDetails: owner.bankDetails,
   });
 
-  // Update owner's pending settlement amount
+  // Update owner's running totals
   owner.pendingSettlementAmount += settlement.settlementAmount;
+  owner.totalRevenue = (owner.totalRevenue || 0) + payment.amount;
+  owner.totalBookings = (owner.totalBookings || 0) + 1;
   await owner.save();
 
   return settlement;

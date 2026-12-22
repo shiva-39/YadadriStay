@@ -1,5 +1,10 @@
 package com.yadadristay.presentation.navigation
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -10,6 +15,7 @@ import androidx.navigation.NavController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.activity.compose.BackHandler
 import com.yadadristay.presentation.auth.AuthScreen
 import com.yadadristay.presentation.auth.AuthViewModel
 import com.yadadristay.presentation.auth.OnboardingScreen
@@ -57,7 +63,23 @@ fun AppNavHost() {
     val navController = rememberNavController()
     val startDestination = NavigationRoute.Splash.route
 
-    NavHost(navController, startDestination) {
+    NavHost(
+        navController = navController,
+        startDestination = startDestination,
+        // Soft cross-fade plus a small slide so moves between screens feel smooth.
+        enterTransition = {
+            fadeIn(tween(220)) + slideInHorizontally(tween(260)) { it / 10 }
+        },
+        exitTransition = {
+            fadeOut(tween(160)) + slideOutHorizontally(tween(240)) { -it / 14 }
+        },
+        popEnterTransition = {
+            fadeIn(tween(220)) + slideInHorizontally(tween(260)) { -it / 10 }
+        },
+        popExitTransition = {
+            fadeOut(tween(160)) + slideOutHorizontally(tween(240)) { it / 10 }
+        }
+    ) {
         appNavHostGraph(navController)
     }
 }
@@ -206,7 +228,15 @@ fun NavGraphBuilder.appNavHostGraph(navController: NavController) {
             rooms = rooms,
             viewModel = hiltViewModel<BookingViewModel>(),
             onNavigate = { route ->
-                navigateToRoute(navController, route)
+                if (route is NavigationRoute.Payment) {
+                    // The booking is created, so the form, room and lodge screens must not
+                    // come back when the user presses back from the payment screen.
+                    navController.navigate(route.route) {
+                        popUpTo(NavigationRoute.Home.route) { inclusive = false }
+                    }
+                } else {
+                    navigateToRoute(navController, route)
+                }
             }
         )
     }
@@ -220,11 +250,30 @@ fun NavGraphBuilder.appNavHostGraph(navController: NavController) {
             LaunchedEffect(Unit) { navController.popBackStack() }
             return@composable
         }
+        // Back from payment must never return to the room or booking form and start a
+        // second booking. It opens the booking details of the booking just created.
+        BackHandler {
+            val previousRoute = navController.previousBackStackEntry?.destination?.route
+            if (previousRoute == "booking-detail/{bookingId}") {
+                navController.popBackStack()
+            } else {
+                navController.navigate(NavigationRoute.BookingDetail(bookingId = bookingId).route) {
+                    popUpTo("payment/{bookingId}") { inclusive = true }
+                }
+            }
+        }
         PaymentScreen(
             bookingId = bookingId,
             viewModel = hiltViewModel<PaymentViewModel>(),
             onNavigate = { route ->
-                navigateToRoute(navController, route)
+                if (route is NavigationRoute.BookingConfirmation) {
+                    // Paid: clear the checkout and the whole booking flow so back goes Home.
+                    navController.navigate(route.route) {
+                        popUpTo(NavigationRoute.Home.route) { inclusive = false }
+                    }
+                } else {
+                    navigateToRoute(navController, route)
+                }
             }
         )
     }

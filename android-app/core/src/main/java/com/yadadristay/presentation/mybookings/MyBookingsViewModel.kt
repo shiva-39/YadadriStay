@@ -27,7 +27,7 @@ class MyBookingsViewModel @Inject constructor(
     }
 
     fun loadBookings() {
-        _uiState.value = _uiState.value.copy(isLoading = true)
+        _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
 
         viewModelScope.launch {
             val result = getUserBookingsUseCase()
@@ -63,6 +63,7 @@ class MyBookingsViewModel @Inject constructor(
         }
 
     fun cancelBooking(bookingId: String) {
+        _uiState.value = _uiState.value.copy(errorMessage = null)
         viewModelScope.launch {
             val result = cancelBookingUseCase(bookingId)
 
@@ -71,7 +72,9 @@ class MyBookingsViewModel @Inject constructor(
                     loadBookings()
                 }
                 is Result.Error -> {
-                    _uiState.value = _uiState.value.copy(errorMessage = result.exception.message)
+                    _uiState.value = _uiState.value.copy(
+                        errorMessage = result.exception.message ?: "Could not cancel this booking. Please try again."
+                    )
                 }
             }
         }

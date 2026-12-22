@@ -322,7 +322,17 @@ lodgeSchema.statics.search = function (filters = {}) {
   const query = { status: 'approved', isActive: { $ne: false } };
 
   if (filters.search) {
-    query.$text = { $search: filters.search };
+    const term = String(filters.search).trim();
+    if (term) {
+      const pattern = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      query.$or = [
+        { name: pattern },
+        { shortDescription: pattern },
+        { description: pattern },
+        { 'address.landmark': pattern },
+        { 'address.city': pattern },
+      ];
+    }
   }
 
   if (filters.minPrice || filters.maxPrice) {

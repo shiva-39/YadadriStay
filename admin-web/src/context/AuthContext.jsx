@@ -32,20 +32,28 @@ export function AuthProvider({ children }) {
     loadUser();
   }, [loadUser]);
 
-  const login = async (phone, password) => {
-    const response = await api.post('/auth/login', { phone, password });
-    const { user, token, refreshToken } = response.data.data;
+  // Step 1: send a 6 digit OTP to the admin mobile number.
+  const requestOtp = async (phone) => {
+    const response = await api.post('/auth/otp/request', { phone, purpose: 'login' });
+    return response.data.data;
+  };
+
+  // Step 2: check the OTP and open the admin session.
+  const verifyOtp = async (phone, code) => {
+    const response = await api.post('/auth/otp/verify', { phone, code, purpose: 'login' });
+    const { user: userData, accessToken, token, refreshToken } = response.data.data;
+    const authToken = accessToken || token;
 
     // Verify user is super_admin
-    if (user.role !== 'super_admin') {
+    if (userData.role !== 'super_admin') {
       throw new Error('Access denied. Super admin only.');
     }
 
-    localStorage.setItem('adminToken', token);
+    localStorage.setItem('adminToken', authToken);
     localStorage.setItem('adminRefreshToken', refreshToken);
-    api.defaults.headers.common['Authorization'] = `Bearer ${token}`;
+    api.defaults.headers.common['Authorization'] = `Bearer ${authToken}`;
 
-    setUser(user);
+    setUser(userData);
     return response.data;
   };
 
@@ -59,7 +67,8 @@ export function AuthProvider({ children }) {
   const value = {
     user,
     loading,
-    login,
+    requestOtp,
+    verifyOtp,
     logout,
     isAuthenticated: !!user,
   };

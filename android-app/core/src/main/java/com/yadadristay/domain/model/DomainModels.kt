@@ -79,11 +79,12 @@ data class Pricing(val basePrice: Double, val taxPercentage: Double, val service
 }
 
 data class RoomCategoryDetail(
-    val id: String, val name: String, val description: String?, val basePrice: Double, val maxOccupancy: Int,
+    val id: String, val name: String, val description: String?, val basePrice: Double, val weekendPrice: Double = 0.0,
+    val maxOccupancy: Int,
     val totalRooms: Int, val availableRooms: Int, val amenities: List<String>, val images: List<String>,
     val bedType: String, val roomSize: Int?
 ) {
-    companion object { fun fromApi(r: RoomCategory, available: Int = 0): RoomCategoryDetail = RoomCategoryDetail(r.id, r.name, r.description, r.effectiveBasePrice, r.effectiveMaxOccupancy, r.totalRooms, available, r.effectiveAmenities, r.images.map { it.url }, r.bedType, r.roomSize) }
+    companion object { fun fromApi(r: RoomCategory, available: Int = 0): RoomCategoryDetail = RoomCategoryDetail(r.id, r.name, r.description, r.effectiveBasePrice, r.effectiveWeekendPrice, r.effectiveMaxOccupancy, r.totalRooms, available, r.effectiveAmenities, r.images.map { it.url }, r.bedType, r.roomSize) }
 }
 
 data class BookingDetail(

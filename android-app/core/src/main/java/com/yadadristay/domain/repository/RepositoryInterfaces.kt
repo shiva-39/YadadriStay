@@ -76,7 +76,7 @@ interface BookingRepository {
     suspend fun createBooking(request: CreateBookingRequest): Result<BookingDetail>
     suspend fun getMyBookings(status: BookingStatus?, page: Int): Result<PaginatedResult<BookingDetail>>
     suspend fun getBookingDetail(bookingId: String): Result<BookingDetail>
-    suspend fun cancelBooking(bookingId: String, reason: String): Result<BookingDetail>
+    suspend fun cancelBooking(bookingId: String, reason: String): Result<Unit>
     suspend fun rebookBooking(bookingId: String): Result<BookingDetail>
     fun observeBookings(): Flow<PaginatedResult<BookingDetail>>
 }

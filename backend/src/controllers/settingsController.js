@@ -7,6 +7,7 @@ const AdminSettings = require('../models/AdminSettings');
 const Notification = require('../models/Notification');
 const ActivityLog = require('../models/ActivityLog');
 const { uploadUpiQrCode: uploadUpiQrCodeUtil } = require('../utils/cloudinary');
+const { storeImage } = require('../utils/media');
 const { BadRequestError } = require('../utils/errors');
 
 /**
@@ -122,11 +123,11 @@ const uploadUpiQrCode = async (req, res) => {
     throw new BadRequestError('QR code image is required');
   }
 
-  const result = await uploadUpiQrCodeUtil(req.file.buffer);
+  const result = await storeImage(req.file, (buffer) => uploadUpiQrCodeUtil(buffer));
 
   const settings = await AdminSettings.getSettings();
-  settings.upi.qrCodeUrl = result.secure_url;
-  settings.upi.qrCodePublicId = result.public_id;
+  settings.upi.qrCodeUrl = result.url;
+  settings.upi.qrCodePublicId = result.publicId;
   await settings.save();
 
   await ActivityLog.log({
@@ -145,7 +146,7 @@ const uploadUpiQrCode = async (req, res) => {
   res.json({
     success: true,
     message: 'UPI QR code uploaded successfully',
-    data: { qrCodeUrl: result.secure_url },
+    data: { qrCodeUrl: result.url },
   });
 };
 

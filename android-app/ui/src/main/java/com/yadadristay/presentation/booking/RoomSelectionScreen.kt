@@ -1,72 +1,74 @@
 package com.yadadristay.presentation.booking
 
-import com.yadadristay.presentation.components.Str
-
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.KingBed
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.yadadristay.presentation.components.rememberSyncTick
+import com.yadadristay.presentation.auth.BrandHeroBrush
+import com.yadadristay.presentation.components.BackButton
+import com.yadadristay.presentation.components.EmptyState
+import com.yadadristay.presentation.components.ErrorState
+import com.yadadristay.presentation.components.LoadingOverlay
+import com.yadadristay.presentation.components.StayDatePickerSheet
+import com.yadadristay.presentation.components.Str
+import com.yadadristay.presentation.components.YadadriButton
 import com.yadadristay.presentation.components.str
-import com.yadadristay.presentation.components.*
 import com.yadadristay.presentation.navigation.NavigationRoute
-import com.yadadristay.presentation.booking.RoomSelectionViewModel
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KingBed
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Wifi
-import androidx.compose.material.icons.filled.Home
-import com.yadadristay.presentation.booking.RoomCategoryUiModel
-import com.yadadristay.presentation.booking.RoomUiModel
+import com.yadadristay.ui.theme.Brand
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RoomSelectionScreen(
     lodgeId: String,
@@ -75,64 +77,41 @@ fun RoomSelectionScreen(
     onNavigate: (NavigationRoute) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val syncTick = rememberSyncTick()
     var showCheckInPicker by remember { mutableStateOf(false) }
     var showCheckOutPicker by remember { mutableStateOf(false) }
 
-    androidx.compose.runtime.LaunchedEffect(lodgeId, roomCategoryId) {
+    LaunchedEffect(lodgeId, roomCategoryId, syncTick) {
         viewModel.loadRoomCategory(lodgeId, roomCategoryId)
-    }
-
-    if (showCheckInPicker) {
-        StayDatePickerDialog(
-            initialDate = uiState.checkInDate,
-            onDismiss = { showCheckInPicker = false },
-            onConfirm = { picked ->
-                showCheckInPicker = false
-                val checkOut = uiState.checkOutDate
-                // Check-out always has to be after check-in.
-                val nextDay = shiftDate(picked, 1)
-                viewModel.updateDates(
-                    picked,
-                    if (checkOut != null && checkOut > picked) checkOut else nextDay
-                )
-            }
-        )
-    }
-
-    if (showCheckOutPicker) {
-        StayDatePickerDialog(
-            initialDate = uiState.checkOutDate,
-            onDismiss = { showCheckOutPicker = false },
-            onConfirm = { picked ->
-                showCheckOutPicker = false
-                val checkIn = uiState.checkInDate ?: picked
-                viewModel.updateDates(checkIn, if (picked > checkIn) picked else shiftDate(checkIn, 1))
-            }
-        )
     }
 
     LoadingOverlay(isLoading = uiState.isLoading && uiState.roomCategory == null) {
         Column(
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Brand.Background)
         ) {
             TopAppBar(
                 modifier = Modifier.fillMaxWidth(),
                 navigationIcon = {
-                    com.yadadristay.presentation.components.BackButton()
+                    BackButton(tint = Brand.TextPrimary)
                 },
                 title = {
-                    val titleText = uiState.roomCategory?.name ?: str(LocalContext.current, Str.select_room)
+                    val titleText = uiState.roomCategory?.name
+                        ?: str(LocalContext.current, Str.select_room)
                     Text(
                         text = titleText,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.01f).sp,
+                        color = Brand.TextPrimary,
                         maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis
                     )
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface
+                    containerColor = Brand.Surface,
+                    titleContentColor = Brand.TextPrimary
                 )
             )
 
@@ -144,11 +123,9 @@ fun RoomSelectionScreen(
                     checkInDate = uiState.checkInDate,
                     checkOutDate = uiState.checkOutDate,
                     onRoomToggle = { viewModel.toggleRoomSelection(it) },
-                    onDateChange = { checkIn, checkOut ->
-                        viewModel.updateDates(checkIn, checkOut)
-                    },
                     onCheckInClick = { showCheckInPicker = true },
                     onCheckOutClick = { showCheckOutPicker = true },
+                    modifier = Modifier.fillMaxWidth().weight(1f),
                     onContinueClick = {
                         val state = uiState
                         if (state.checkInDate != null && state.checkOutDate != null && state.selectedRooms.isNotEmpty()) {
@@ -172,6 +149,23 @@ fun RoomSelectionScreen(
             }
         }
     }
+
+    // Overlay sits above the loaded content.
+    if (showCheckInPicker || showCheckOutPicker) {
+        StayDatePickerSheet(
+            initialCheckIn = uiState.checkInDate,
+            initialCheckOut = uiState.checkOutDate,
+            onDismiss = {
+                showCheckInPicker = false
+                showCheckOutPicker = false
+            },
+            onConfirm = { checkIn, checkOut ->
+                showCheckInPicker = false
+                showCheckOutPicker = false
+                viewModel.updateDates(checkIn, checkOut)
+            }
+        )
+    }
 }
 
 @Composable
@@ -182,92 +176,60 @@ fun RoomSelectionContent(
     checkInDate: String?,
     checkOutDate: String?,
     onRoomToggle: (RoomUiModel) -> Unit,
-    onDateChange: (String, String) -> Unit,
     onCheckInClick: () -> Unit,
     onCheckOutClick: () -> Unit,
     onContinueClick: () -> Unit,
     modifier: Modifier = Modifier.fillMaxWidth()
 ) {
-    LazyColumn(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(bottom = 100.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        // Room Category Info
-        item {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                // Category header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f).padding(end = 12.dp),
-                        horizontalAlignment = Alignment.Start,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = roomCategory.name,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = roomCategory.description,
-                            fontSize = 14.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                        )
-                    }
-                    Column(
-                        horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = "₹${roomCategory.pricePerNight}/night",
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        if (roomCategory.originalPrice != null && roomCategory.originalPrice!! > roomCategory.pricePerNight) {
-                            Text(
-                                text = "₹${roomCategory.originalPrice}",
-                                fontSize = 14.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textDecoration = TextDecoration.LineThrough
-                            )
-                            Text(
-                                text = "${roomCategory.discountPercent}% OFF",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        }
-                    }
-                }
-
-                DividerItem()
-
-                // Dates selector
-                DateRangeSelector(
-                    checkInDate = checkInDate,
-                    checkOutDate = checkOutDate,
-                    onCheckInClick = onCheckInClick,
-                    onCheckOutClick = onCheckOutClick
+    // Scrollable list on top, sticky summary bar docked at the bottom of the screen.
+    Column(modifier = modifier.fillMaxWidth()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 20.dp)
+        ) {
+            // Category summary card
+            item {
+                CategorySummaryCard(
+                    roomCategory = roomCategory,
+                    modifier = Modifier.padding(horizontal = 16.dp)
                 )
+            }
 
-                DividerItem()
+            // Stay dates card
+            item {
+                Column(
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Brand.Surface)
+                        .border(1.dp, Brand.Divider, RoundedCornerShape(20.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Stay dates",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Brand.TextPrimary
+                    )
+                    DateRangeSelector(
+                        checkInDate = checkInDate,
+                        checkOutDate = checkOutDate,
+                        onCheckInClick = onCheckInClick,
+                        onCheckOutClick = onCheckOutClick
+                    )
+                }
+            }
 
-                // Capacity & Amenities
+            // Capacity & amenities
+            item {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     InfoChip(
                         icon = Icons.Filled.Person,
@@ -278,7 +240,7 @@ fun RoomSelectionContent(
                     InfoChip(
                         icon = Icons.Filled.KingBed,
                         label = str(LocalContext.current, Str.bed_type),
-                        value = roomCategory.bedType,
+                        value = roomCategory.bedType.replaceFirstChar { it.uppercase() },
                         modifier = Modifier.weight(1f)
                     )
                     InfoChip(
@@ -288,52 +250,203 @@ fun RoomSelectionContent(
                         modifier = Modifier.weight(1f)
                     )
                 }
+            }
 
-                DividerItem()
-
-                // Available Rooms
+            // Available rooms heading
+            item {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = "Available rooms",
                         fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.01f).sp,
+                        color = Brand.TextPrimary
                     )
+                    if (availableRooms.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .background(Brand.PrimaryTint, RoundedCornerShape(Brand.RadiusPill))
+                                .padding(horizontal = 9.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = "${availableRooms.size} rooms",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Brand.Primary
+                            )
+                        }
+                    }
                 }
+            }
 
-                if (availableRooms.isEmpty()) {
+            if (availableRooms.isEmpty()) {
+                item {
                     EmptyState(
                         icon = Icons.Filled.Home,
                         title = str(LocalContext.current, Str.no_rooms_available),
                         message = str(LocalContext.current, Str.try_different_dates),
-                        modifier = Modifier.padding(top = 50.dp)
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)
                     )
-                } else {
-                    availableRooms.forEach { room ->
-                        RoomSelectionCard(
-                            room = room,
-                            isSelected = selectedRooms.contains(room),
-                            onToggle = { onRoomToggle(room) }
-                        )
-                    }
+                }
+            } else {
+                items(availableRooms) { room ->
+                    RoomSelectionCard(
+                        room = room,
+                        isSelected = selectedRooms.contains(room),
+                        onToggle = { onRoomToggle(room) },
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
                 }
             }
         }
 
-        // Bottom Summary Bar
-        item {
-            BottomSummaryBar(
-                selectedCount = selectedRooms.size,
-                pricePerNight = roomCategory.pricePerNight,
-                nights = calculateNights(checkInDate, checkOutDate),
-                onClick = {
-                    if (selectedRooms.isNotEmpty()) onContinueClick()
-                },
-                enabled = selectedRooms.isNotEmpty()
-            )
+        BottomSummaryBar(
+            selectedCount = selectedRooms.size,
+            totalPrice = calculateRoomCharges(
+                checkInDate,
+                checkOutDate,
+                roomCategory.pricePerNight,
+                roomCategory.weekendPrice,
+                selectedRooms.size
+            ),
+            nights = calculateNights(checkInDate, checkOutDate),
+            onClick = {
+                if (selectedRooms.isNotEmpty()) onContinueClick()
+            },
+            enabled = selectedRooms.isNotEmpty()
+        )
+    }
+}
+
+/** White summary card at the top of Room Selection, in the brand palette. */
+@Composable
+private fun CategorySummaryCard(
+    roomCategory: RoomCategoryUiModel,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = Brand.Surface),
+        border = BorderStroke(1.dp, Brand.Divider),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Text(
+                    text = roomCategory.name,
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.02f).sp,
+                    lineHeight = 26.sp,
+                    color = Brand.TextPrimary,
+                    modifier = Modifier.weight(1f).padding(end = 10.dp)
+                )
+                if (roomCategory.availableCount > 0) {
+                    Box(
+                        modifier = Modifier
+                            .background(Brand.PrimaryTint, RoundedCornerShape(Brand.RadiusPill))
+                            .padding(horizontal = 9.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = "${roomCategory.availableCount} left",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Brand.Primary,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            if (roomCategory.description.isNotBlank()) {
+                Text(
+                    text = roomCategory.description,
+                    fontSize = 13.5.sp,
+                    lineHeight = 19.sp,
+                    color = Brand.TextSecondary,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            HorizontalDivider(color = Brand.Divider)
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            text = "₹${roomCategory.pricePerNight}",
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = (-0.02f).sp,
+                            color = Brand.TextPrimary
+                        )
+                        Text(
+                            text = "/night",
+                            fontSize = 12.sp,
+                            color = Brand.TextSecondary,
+                            modifier = Modifier.padding(start = 2.dp, bottom = 4.dp)
+                        )
+                    }
+                    if (roomCategory.weekendPrice > roomCategory.pricePerNight) {
+                        Text(
+                            text = "Weekend (Sat/Sun): ₹${roomCategory.weekendPrice.toInt()}/night",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Brand.TextSecondary
+                        )
+                    }
+                    if (roomCategory.originalPrice != null &&
+                        roomCategory.originalPrice!! > roomCategory.pricePerNight
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "₹${roomCategory.originalPrice}",
+                                fontSize = 12.5.sp,
+                                color = Brand.TextSecondary,
+                                textDecoration = TextDecoration.LineThrough
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .background(
+                                        Brand.Destructive.copy(alpha = 0.10f),
+                                        RoundedCornerShape(Brand.RadiusPill)
+                                    )
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = "${roomCategory.discountPercent}% OFF",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Brand.Destructive
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -348,7 +461,7 @@ fun DateRangeSelector(
 ) {
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         RoomDateField(
             label = str(LocalContext.current, Str.check_in),
@@ -376,28 +489,44 @@ fun InfoChip(
 ) {
     Column(
         modifier = modifier
-            .padding(12.dp)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(12.dp)),
+            .height(96.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Brand.Surface)
+            .border(1.dp, Brand.Divider, RoundedCornerShape(16.dp))
+            .padding(horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.Center
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(24.dp)
-        )
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .background(Brand.PrimaryTint, RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = Brand.Primary,
+                modifier = Modifier.size(17.dp)
+            )
+        }
+        Spacer(Modifier.height(6.dp))
         Text(
             text = label,
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            fontSize = 11.sp,
+            color = Brand.TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
+        Spacer(Modifier.height(2.dp))
         Text(
             text = value,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Brand.TextPrimary,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -409,101 +538,141 @@ fun RoomSelectionCard(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier.fillMaxWidth()
 ) {
+    // Selected room: brand border and soft brand tint; unselected: white with hairline border.
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = if (isSelected) 4.dp else 2.dp
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(
+            width = if (isSelected) 1.5.dp else 1.dp,
+            color = if (isSelected) Brand.Primary else Brand.Divider
         ),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isSelected) 2.dp else 0.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (isSelected)
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-            else
-                MaterialTheme.colorScheme.surface
+            containerColor = if (isSelected) Brand.PrimaryTint else Brand.Surface
         ),
         onClick = onToggle
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Room number
+            // Room number tile
             Box(
                 modifier = Modifier
-                    .size(60.dp)
-                    .background(
-                        if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
-                        RoundedCornerShape(8.dp)
+                    .size(54.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .then(
+                        if (isSelected) Modifier.background(BrandHeroBrush)
+                        else Modifier.background(Brand.PrimaryTint)
                     ),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = room.number,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (isSelected) Color.White else Brand.Primary,
+                    maxLines = 1
                 )
             }
 
-            androidx.compose.foundation.layout.Spacer(modifier = Modifier.width(16.dp))
+            Spacer(modifier = Modifier.width(12.dp))
 
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Row(
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = "Room ${room.number}",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Brand.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = 6.dp)
                     )
                     if (!room.isAvailable) {
-                        Text(
-                            text = str(LocalContext.current, Str.not_available),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                }
-                Text(
-                    text = room.floorDescription,
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    room.features.take(3).forEach { feature ->
-                        // Use a simple Box instead of Chip
                         Box(
                             modifier = Modifier
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(16.dp))
+                                .background(
+                                    Brand.Destructive.copy(alpha = 0.10f),
+                                    RoundedCornerShape(Brand.RadiusPill)
+                                )
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                text = feature,
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                text = str(LocalContext.current, Str.not_available),
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Brand.Destructive,
+                                maxLines = 1
                             )
+                        }
+                    }
+                }
+                if (room.floorDescription.isNotBlank()) {
+                    Text(
+                        text = room.floorDescription,
+                        fontSize = 12.5.sp,
+                        color = Brand.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (room.features.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        room.features.take(2).forEach { feature ->
+                            Box(
+                                modifier = Modifier
+                                    .background(
+                                        if (isSelected) Brand.Surface else Brand.PrimaryTint,
+                                        RoundedCornerShape(Brand.RadiusPill)
+                                    )
+                                    .padding(horizontal = 7.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = feature,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Brand.Primary,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            // Selection checkbox
-            Checkbox(
-                checked = isSelected,
-                onCheckedChange = { _ -> onToggle() },
-                colors = androidx.compose.material3.CheckboxDefaults.colors(
-                    checkedColor = MaterialTheme.colorScheme.primary,
-                    uncheckedColor = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            )
+            Spacer(modifier = Modifier.width(10.dp))
+
+            // Round select marker: brand ring, filled with a tick when picked.
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(if (isSelected) Brand.Primary else Brand.Surface)
+                    .border(
+                        width = if (isSelected) 0.dp else 1.5.dp,
+                        color = Brand.Divider,
+                        shape = CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                if (isSelected) {
+                    Icon(
+                        imageVector = Icons.Filled.Check,
+                        contentDescription = "Selected",
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
         }
     }
 }
@@ -511,65 +680,65 @@ fun RoomSelectionCard(
 @Composable
 fun BottomSummaryBar(
     selectedCount: Int,
-    pricePerNight: Int,
+    totalPrice: Int,
     nights: Int,
     onClick: () -> Unit,
     enabled: Boolean,
     modifier: Modifier = Modifier.fillMaxWidth()
 ) {
-    val totalPrice = pricePerNight * nights * selectedCount
 
-    Card(
+    // White sticky bar with a hairline on top: total on the left, primary CTA on the right.
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(16.dp),
-        shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+            .background(Brand.Surface)
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(Brand.Divider)
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+            Column(
+                modifier = Modifier.weight(1f).padding(end = 12.dp)
             ) {
-                Column {
+                Text(
+                    text = "$nights ${if (nights == 1) "night" else "nights"} · $selectedCount ${if (selectedCount == 1) "room" else "rooms"}",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Brand.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(verticalAlignment = Alignment.Bottom) {
                     Text(
-                        text = "Selected rooms",
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = "Room charges",
+                        fontSize = 11.5.sp,
+                        color = Brand.TextSecondary,
+                        modifier = Modifier.padding(bottom = 3.dp)
                     )
-                    Text(
-                        text = "$nights ${if (nights == 1) "night" else "nights"} · $selectedCount ${if (selectedCount == 1) "room" else "rooms"}",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-                Column(
-                    horizontalAlignment = Alignment.End
-                ) {
-                    Text(
-                        text = str(LocalContext.current, Str.total_price),
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Spacer(Modifier.width(6.dp))
                     Text(
                         text = "₹$totalPrice",
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Brand.TextPrimary,
+                        maxLines = 1
                     )
                 }
             }
-
             YadadriButton(
                 text = str(LocalContext.current, Str.continue_to_booking),
                 onClick = onClick,
                 enabled = enabled,
-                modifier = Modifier.fillMaxWidth()
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
             )
         }
     }
@@ -586,81 +755,69 @@ fun RoomDateField(
     Column(modifier = modifier) {
         Text(
             text = label,
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Brand.TextSecondary,
             maxLines = 1,
-            modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)
+            modifier = Modifier.padding(start = 4.dp, bottom = 5.dp)
         )
-        Box(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(48.dp)
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(12.dp))
-                .clickable(onClick = onClick),
-            contentAlignment = Alignment.CenterStart
+                .height(50.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Brand.InputFill)
+                .border(1.dp, Brand.Divider, RoundedCornerShape(14.dp))
+                .clickable(onClick = onClick)
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .background(Brand.PrimaryTint, RoundedCornerShape(9.dp)),
+                contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = Brand.Primary,
                     modifier = Modifier.size(16.dp)
                 )
-                Text(
-                    text = value,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    modifier = Modifier.padding(start = 6.dp)
-                )
             }
+            Text(
+                text = value,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Brand.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(start = 8.dp)
+            )
         }
     }
 }
 
-/** Calendar date shifted by [days], as `yyyy-MM-dd`. */
-private fun shiftDate(date: String, days: Int): String {
+/** Room cost for the stay: Saturday and Sunday nights use the weekend price, like the server. */
+fun calculateRoomCharges(
+    checkIn: String?,
+    checkOut: String?,
+    pricePerNight: Int,
+    weekendPrice: Double,
+    rooms: Int
+): Int {
+    val nights = calculateNights(checkIn, checkOut)
+    if (checkIn.isNullOrBlank() || rooms <= 0) return pricePerNight * nights * rooms.coerceAtLeast(0)
     return try {
-        val format = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
-        val parsed = format.parse(date)
-        if (parsed == null) date else format.format(java.util.Date(parsed.time + days * 86_400_000L))
-    } catch (e: Exception) {
-        date
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun StayDatePickerDialog(
-    initialDate: String?,
-    onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit
-) {
-    val format = remember { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US) }
-    val initialMillis = remember(initialDate) {
-        runCatching { format.parse(initialDate ?: "")?.time }.getOrNull()
-    }
-    val state = androidx.compose.material3.rememberDatePickerState(initialSelectedDateMillis = initialMillis)
-
-    androidx.compose.material3.DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    val millis = state.selectedDateMillis
-                    if (millis != null) onConfirm(format.format(java.util.Date(millis)))
-                }
-            ) { Text("OK") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+        val start = java.time.LocalDate.parse(checkIn.take(10))
+        val sum = (0 until nights).sumOf { offset ->
+            val day = start.plusDays(offset.toLong()).dayOfWeek
+            val isWeekend = day == java.time.DayOfWeek.SATURDAY || day == java.time.DayOfWeek.SUNDAY
+            if (isWeekend && weekendPrice > 0) weekendPrice.toInt() else pricePerNight
         }
-    ) {
-        androidx.compose.material3.DatePicker(state = state)
+        sum * rooms
+    } catch (e: Exception) {
+        pricePerNight * nights * rooms
     }
 }
 
@@ -675,9 +832,4 @@ fun calculateNights(checkIn: String?, checkOut: String?): Int {
     } catch (e: Exception) {
         1
     }
-}
-
-fun calculateNightsUnused(checkIn: String?, checkOut: String?): Int {
-    // Simplified - return 1 for now
-    return 1
 }

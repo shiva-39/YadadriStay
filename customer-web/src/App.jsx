@@ -1,4 +1,4 @@
-import { Routes, Route, Navigate } from 'react-router-dom'
+import { Routes, Route, Navigate, Outlet } from 'react-router-dom'
 import { useAuth } from './context/AuthContext'
 import Layout from './components/Layout'
 import Home from './pages/Home'
@@ -25,7 +25,7 @@ function PrivateRoute({ children }) {
     )
   }
   
-  return isAuthenticated ? children : <Navigate to="/login" replace />
+  return isAuthenticated ? <Outlet /> : <Navigate to="/login" replace />
 }
 
 function PublicOnly({ children }) {
@@ -39,7 +39,7 @@ function PublicOnly({ children }) {
     )
   }
   
-  return !isAuthenticated ? children : <Navigate to="/" replace />
+  return !isAuthenticated ? <Outlet /> : <Navigate to="/" replace />
 }
 
 function App() {

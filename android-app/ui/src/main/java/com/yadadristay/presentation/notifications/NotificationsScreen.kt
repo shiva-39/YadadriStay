@@ -1,5 +1,6 @@
 package com.yadadristay.presentation.notifications
 
+import com.yadadristay.ui.theme.Brand
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.yadadristay.presentation.components.rememberSyncTick
 import com.yadadristay.domain.repository.Notification
 import com.yadadristay.presentation.components.EmptyState
 import com.yadadristay.presentation.components.ErrorState
@@ -44,6 +47,11 @@ fun NotificationsScreen(
     viewModel: NotificationsViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val syncTick = rememberSyncTick()
+
+    LaunchedEffect(syncTick) {
+        if (syncTick > 0) viewModel.load()
+    }
 
     LoadingOverlay(isLoading = uiState.isLoading && uiState.notifications.isEmpty()) {
         LazyColumn(
@@ -115,13 +123,18 @@ private fun NotificationCard(
     notification: Notification,
     onClick: () -> Unit
 ) {
+    // Unread rows sit on a brand-tinted card; read rows are white. Both keep the hairline.
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (notification.isRead) 1.dp else 3.dp)
+        shape = RoundedCornerShape(Brand.RadiusCard),
+        colors = CardDefaults.cardColors(
+            containerColor = if (notification.isRead) Brand.Surface else Brand.PrimaryTint
+        ),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Divider),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
             modifier = Modifier.padding(14.dp),
@@ -133,7 +146,7 @@ private fun NotificationCard(
                     modifier = Modifier
                         .padding(top = 6.dp)
                         .size(8.dp)
-                        .background(MaterialTheme.colorScheme.primary, CircleShape)
+                        .background(Brand.Primary, CircleShape)
                 )
             }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -141,18 +154,19 @@ private fun NotificationCard(
                     text = notification.title,
                     fontSize = 15.sp,
                     fontWeight = if (notification.isRead) FontWeight.Medium else FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = Brand.TextPrimary
                 )
                 Text(
                     text = notification.message,
                     fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    lineHeight = 19.sp,
+                    color = Brand.TextSecondary
                 )
                 if (notification.createdAt.isNotBlank()) {
                     Text(
                         text = notification.createdAt.take(10),
                         fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = Brand.TextSecondary
                     )
                 }
             }

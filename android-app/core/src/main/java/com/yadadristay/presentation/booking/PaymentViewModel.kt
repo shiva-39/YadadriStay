@@ -7,6 +7,8 @@ import com.yadadristay.domain.usecase.booking.ConfirmGatewayPaymentUseCase
 import com.yadadristay.domain.usecase.booking.CreateGatewayOrderUseCase
 import com.yadadristay.domain.usecase.booking.GetGatewayStatusUseCase
 import com.yadadristay.domain.usecase.booking.GetPaymentOptionsUseCase
+import com.yadadristay.domain.usecase.booking.InitiatePaymentUseCase
+import com.yadadristay.domain.usecase.booking.PaymentMethod
 import com.yadadristay.domain.util.Result
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
@@ -27,7 +29,8 @@ class PaymentViewModel @Inject constructor(
     private val getPaymentOptionsUseCase: GetPaymentOptionsUseCase,
     private val createGatewayOrderUseCase: CreateGatewayOrderUseCase,
     private val confirmGatewayPaymentUseCase: ConfirmGatewayPaymentUseCase,
-    private val getGatewayStatusUseCase: GetGatewayStatusUseCase
+    private val getGatewayStatusUseCase: GetGatewayStatusUseCase,
+    private val initiatePaymentUseCase: InitiatePaymentUseCase
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PaymentUiState())
@@ -74,11 +77,7 @@ class PaymentViewModel @Inject constructor(
                 is Result.Success -> {
                     val order = result.data
                     if (order.keyId.isBlank() || order.orderId.isBlank()) {
-                        _uiState.value = _uiState.value.copy(
-                            isProcessing = false,
-                            statusMessage = null,
-                            errorMessage = "The payment gateway is not ready yet. Please try again later."
-                        )
+                        fallbackToManualUpi("The payment gateway is not ready yet. Please try again later.")
                     } else {
                         _uiState.value = _uiState.value.copy(
                             isProcessing = false,
@@ -96,14 +95,95 @@ class PaymentViewModel @Inject constructor(
                     }
                 }
                 is Result.Error -> {
-                    _uiState.value = _uiState.value.copy(
-                        isProcessing = false,
-                        statusMessage = null,
-                        errorMessage = result.exception.message
-                            ?: "The payment gateway is not active. Please try again later."
-                    )
+                    val message = result.exception.message
+                    if (isGatewayUnavailable(message)) {
+                        fallbackToManualUpi(message)
+                    } else {
+                        _uiState.value = _uiState.value.copy(
+                            isProcessing = false,
+                            statusMessage = null,
+                            errorMessage = message
+                                ?: "The payment gateway is not active. Please try again later."
+                        )
+                    }
                 }
             }
+        }
+    }
+
+    /**
+     * Submit a direct UPI payment when the automatic gateway is not configured.
+     * The admin verifies the UTR and confirms the booking.
+     */
+    fun submitManualPayment(transactionRef: String, screenshotPath: String?) {
+        val state = _uiState.value
+        val bookingId = state.bookingId ?: return
+        if (state.isProcessing) return
+
+        val options = state.paymentOptions
+        val ref = transactionRef.trim()
+        val upiId = (options?.upiId?.ifBlank { state.upiId } ?: state.upiId).trim()
+
+        if (ref.length < 6) {
+            _uiState.value = state.copy(errorMessage = "Enter a valid UTR or transaction ID from your UPI app.")
+            return
+        }
+        if (upiId.isBlank()) {
+            _uiState.value = state.copy(errorMessage = "The UPI ID is not available for this booking yet. Please try again.")
+            return
+        }
+        if (screenshotPath.isNullOrBlank()) {
+            _uiState.value = state.copy(errorMessage = "The payment proof could not be created. Please attach a screenshot and try again.")
+            return
+        }
+
+        val amount = ((options?.advanceAmount?.takeIf { it > 0 } ?: options?.totalAmount) ?: 0).toDouble()
+        _uiState.value = state.copy(
+            isProcessing = true,
+            errorMessage = null,
+            statusMessage = "Submitting your payment..."
+        )
+
+        viewModelScope.launch {
+            when (val result = initiatePaymentUseCase(
+                bookingId = bookingId,
+                paymentMethod = PaymentMethod.UPI,
+                amount = amount,
+                upiId = upiId,
+                transactionId = ref,
+                screenshot = screenshotPath
+            )) {
+                is Result.Success -> markPaid()
+                is Result.Error -> fail(
+                    result.exception.message ?: "Could not submit the payment. Please try again."
+                )
+            }
+        }
+    }
+
+    private fun isGatewayUnavailable(message: String?): Boolean {
+        val text = message?.lowercase().orEmpty()
+        return text.contains("not configured") ||
+            text.contains("not active") ||
+            text.contains("not ready") ||
+            text.contains("gateway") ||
+            text.contains("razorpay") ||
+            text.contains("503")
+    }
+
+    private fun fallbackToManualUpi(reason: String?) {
+        val state = _uiState.value
+        val upiId = (state.paymentOptions?.upiId?.ifBlank { state.upiId } ?: state.upiId).trim()
+        if (upiId.isNotBlank()) {
+            _uiState.value = state.copy(
+                isProcessing = false,
+                statusMessage = null,
+                errorMessage = null,
+                upiId = upiId,
+                manualFallback = true
+            )
+        } else {
+            fail(reason ?: "The payment gateway is not active. Please try again later.")
         }
     }
 
@@ -250,6 +330,7 @@ data class PaymentUiState(
     val statusMessage: String? = null,
     val errorMessage: String? = null,
     val paymentSubmitted: Boolean = false,
+    val manualFallback: Boolean = false,
     val bookingId: String? = null,
     val upiId: String = "",
     /** Set for one moment: the screen opens the checkout and then clears it. */

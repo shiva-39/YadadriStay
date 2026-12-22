@@ -220,6 +220,7 @@ bookingSchema.index({ customer: 1, status: 1 });
 bookingSchema.index({ lodge: 1, status: 1 });
 bookingSchema.index({ lodge: 1, checkInDate: 1, checkOutDate: 1 });
 bookingSchema.index({ status: 1, createdAt: -1 });
+bookingSchema.index({ status: 1, expiresAt: 1 });
 
 // Virtual for booking duration
 bookingSchema.virtual('duration').get(function () {
@@ -252,10 +253,10 @@ bookingSchema.pre('save', function (next) {
   // Calculate total guests
   this.guests.total = this.guests.adults + this.guests.children;
 
-  // Calculate nights if not set
-  if (!this.nights && this.checkInDate && this.checkOutDate) {
+  // Calculate nights from the dates
+  if (this.checkInDate && this.checkOutDate) {
     const diffTime = this.checkOutDate - this.checkInDate;
-    this.nights = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    this.nights = Math.max(1, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
   }
 
   // Set expiry for pending_payment (10 minutes)
@@ -276,6 +277,7 @@ bookingSchema.methods.calculatePricing = function (roomCategory, advancePercenta
   const checkIn = new Date(this.checkInDate);
   const checkOut = new Date(this.checkOutDate);
   const nights = Math.ceil((checkOut - checkIn) / (1000 * 60 * 60 * 24));
+  this.nights = nights;
 
   let totalRoomCharges = 0;
   const priceBreakdown = [];
@@ -332,6 +334,10 @@ bookingSchema.methods.calculatePricing = function (roomCategory, advancePercenta
 
 // Method to cancel booking
 bookingSchema.methods.cancel = async function (cancelledBy, reason, refundAmount = 0) {
+  // Unpaid / unverified bookings only hold a temporary reservation; confirmed
+  // bookings own booked rooms. Release the right one so stock stays correct.
+  const wasHeld = ['pending_payment', 'pending_verification'].includes(this.status);
+
   this.status = 'cancelled';
   this.cancellation = {
     cancelledAt: new Date(),
@@ -343,15 +349,26 @@ bookingSchema.methods.cancel = async function (cancelledBy, reason, refundAmount
 
   // Release inventory (with fallback for standalone MongoDB)
   const RoomInventory = mongoose.model('RoomInventory');
-  await RoomInventory.releaseBookingUnified(
-    this.lodge,
-    this.roomCategory,
-    this.checkInDate,
-    this.checkOutDate,
-    this.rooms,
-    this._id,
-    'online'
-  );
+  if (wasHeld) {
+    await RoomInventory.releaseReservationUnified(
+      this.lodge,
+      this.roomCategory,
+      this.checkInDate,
+      this.checkOutDate,
+      this.rooms,
+      this._id
+    );
+  } else {
+    await RoomInventory.releaseBookingUnified(
+      this.lodge,
+      this.roomCategory,
+      this.checkInDate,
+      this.checkOutDate,
+      this.rooms,
+      this._id,
+      'online'
+    );
+  }
 
   return this.save();
 };

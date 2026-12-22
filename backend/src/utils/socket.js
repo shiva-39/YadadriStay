@@ -11,47 +11,53 @@ const User = require('../models/User');
  */
 const setupSocketHandlers = (io) => {
   // Authentication middleware for sockets
+  // Live sync events carry no personal data, so a socket without a token is
+  // allowed as a public listener. A valid token adds the personal rooms.
   io.use(async (socket, next) => {
+    const token = socket.handshake.auth?.token || socket.handshake.query?.token;
+
+    if (!token) {
+      socket.user = null;
+      socket.userId = null;
+      return next();
+    }
+
     try {
-      const token = socket.handshake.auth.token || socket.handshake.query.token;
-
-      if (!token) {
-        return next(new Error('Authentication required'));
-      }
-
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
       const user = await User.findById(decoded.id).select('-password');
 
-      if (!user || !user.isActive) {
-        return next(new Error('User not found or inactive'));
+      if (user && user.isActive) {
+        socket.user = user;
+        socket.userId = user._id.toString();
+      } else {
+        socket.user = null;
+        socket.userId = null;
       }
-
-      socket.user = user;
-      socket.userId = user._id.toString();
       next();
     } catch (error) {
-      next(new Error('Invalid token'));
+      // A stale or invalid token must not stop live updates; listen as public.
+      socket.user = null;
+      socket.userId = null;
+      next();
     }
   });
 
   io.on('connection', (socket) => {
-    console.log(`🔌 Socket connected: ${socket.user.fullName} (${socket.userId})`);
+    if (socket.user) {
+      console.log(`🔌 Socket connected: ${socket.user.fullName} (${socket.userId})`);
 
-    // Join user to their personal room
-    socket.join(`user:${socket.userId}`);
+      // Join user to their personal room
+      socket.join(`user:${socket.userId}`);
 
-    // Join role-based rooms
-    socket.join(`role:${socket.user.role}`);
-
-    // If lodge owner, join lodge rooms
-    if (socket.user.role === 'lodge_owner') {
-      // This would be populated with actual lodge IDs
-      // socket.join(`lodge:${lodgeId}`);
+      // Join role-based rooms
+      socket.join(`role:${socket.user.role}`);
+    } else {
+      socket.join('public');
     }
 
     // Handle joining specific rooms
     socket.on('join:lodge', (lodgeId) => {
-      if (socket.user.role === 'lodge_owner' || socket.user.role === 'super_admin') {
+      if (socket.user && (socket.user.role === 'lodge_owner' || socket.user.role === 'super_admin')) {
         socket.join(`lodge:${lodgeId}`);
         console.log(`📍 User ${socket.userId} joined lodge room: ${lodgeId}`);
       }
@@ -76,7 +82,7 @@ const setupSocketHandlers = (io) => {
     socket.on('typing:start', (data) => {
       socket.to(`complaint:${data.complaintId}`).emit('user:typing', {
         userId: socket.userId,
-        userName: socket.user.fullName,
+        userName: socket.user ? socket.user.fullName : 'Guest',
       });
     });
 
@@ -88,12 +94,12 @@ const setupSocketHandlers = (io) => {
 
     // Handle disconnect
     socket.on('disconnect', (reason) => {
-      console.log(`🔌 Socket disconnected: ${socket.userId} - ${reason}`);
+      console.log(`🔌 Socket disconnected: ${socket.userId || 'public'} - ${reason}`);
     });
 
     // Handle errors
     socket.on('error', (error) => {
-      console.error(`Socket error for ${socket.userId}:`, error);
+      console.error(`Socket error for ${socket.userId || 'public'}:`, error);
     });
   });
 

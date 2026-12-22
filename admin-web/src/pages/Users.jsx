@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
+import { useRealtime } from '../services/sync';
 import toast from 'react-hot-toast';
 import {
   Search,
@@ -26,6 +27,7 @@ import {
   Eye,
   Plus,
   Download,
+  X,
 } from 'lucide-react';
 import { format } from 'date-fns';
 
@@ -40,8 +42,6 @@ const STATUS_OPTIONS = [
   { value: '', label: 'All Statuses' },
   { value: 'active', label: 'Active' },
   { value: 'inactive', label: 'Inactive' },
-  { value: 'suspended', label: 'Suspended' },
-  { value: 'pending_verification', label: 'Pending Verification' },
 ];
 
 export default function Users() {
@@ -61,8 +61,8 @@ export default function Users() {
     fetchUsers();
   }, [searchQuery, roleFilter, statusFilter, page]);
 
-  const fetchUsers = async () => {
-    setLoading(true);
+  const fetchUsers = async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
       const params = {
         limit: 20,
@@ -71,12 +71,13 @@ export default function Users() {
       };
       if (searchQuery) params.search = searchQuery;
       if (roleFilter) params.role = roleFilter;
-      if (statusFilter) params.status = statusFilter;
+      if (statusFilter === 'active') params.isActive = 'true';
+      if (statusFilter === 'inactive') params.isActive = 'false';
 
       const response = await api.get('/admin/users', { params });
       setUsersList(response.data.data?.users || []);
-      setTotalPages(response.data.data?.totalPages || 1);
-      setTotalUsers(response.data.data?.total || 0);
+      setTotalPages(response.data.data?.pagination?.pages || 1);
+      setTotalUsers(response.data.data?.pagination?.total || 0);
     } catch (error) {
       console.error('Failed to fetch users:', error);
       toast.error('Failed to load users');
@@ -85,18 +86,17 @@ export default function Users() {
     }
   };
 
+  useRealtime(() => fetchUsers({ silent: true }), { entities: ['user'] });
+
   const handleStatusUpdate = async (userId, newStatus) => {
     setUpdatingUser(prev => ({ ...prev, [userId]: true }));
     try {
-      await api.patch(`/admin/users/${userId}/status`, {
-        status: newStatus,
-        updatedBy: user._id,
-      });
-      toast.success(`User status updated to ${newStatus}!`);
+      await api.put(`/admin/users/${userId}`, { isActive: newStatus === 'active' });
+      toast.success(`User ${newStatus === 'active' ? 'activated' : 'deactivated'}!`);
       fetchUsers();
     } catch (error) {
       console.error('Failed to update user status:', error);
-      toast.error('Failed to update user status');
+      toast.error(error.response?.data?.message || 'Failed to update user status');
     } finally {
       setUpdatingUser(prev => ({ ...prev, [userId]: false }));
     }
@@ -106,10 +106,7 @@ export default function Users() {
     if (!window.confirm(`Are you sure you want to change this user's role to ${newRole}?`)) return;
     setUpdatingUser(prev => ({ ...prev, [userId]: true }));
     try {
-      await api.patch(`/admin/users/${userId}/role`, {
-        role: newRole,
-        updatedBy: user._id,
-      });
+      await api.put(`/admin/users/${userId}`, { role: newRole });
       toast.success(`User role updated to ${newRole}!`);
       fetchUsers();
     } catch (error) {
@@ -150,10 +147,12 @@ export default function Users() {
     handleStatusUpdate(targetUser._id, 'active');
   };
 
+  const getUserStatus = (u) => (u?.isActive === false ? 'inactive' : 'active');
+
   const getRoleConfig = (role) => {
     const configs = {
       super_admin: { label: 'Super Admin', color: 'bg-purple-100 text-purple-700', icon: Shield },
-      lodge_owner: { label: 'Lodge Owner', color: 'bg-blue-100 text-blue-700', icon: Building2 },
+      lodge_owner: { label: 'Lodge Owner', color: 'bg-primary-100 text-primary-700', icon: Building2 },
       customer: { label: 'Customer', color: 'bg-green-100 text-green-700', icon: User },
     };
     const config = configs[role] || { label: role, color: 'bg-gray-100 text-gray-700', icon: User };
@@ -164,11 +163,13 @@ export default function Users() {
     const configs = {
       active: { label: 'Active', color: 'badge-success', actions: ['suspend', 'deactivate'] },
       inactive: { label: 'Inactive', color: 'badge-gray', actions: ['activate'] },
-      suspended: { label: 'Suspended', color: 'badge-danger', actions: ['activate'] },
-      pending_verification: { label: 'Pending Verification', color: 'badge-warning', actions: ['activate', 'suspend'] },
     };
     return configs[status] || { label: status, color: 'badge-gray', actions: [] };
   };
+
+  const viewingRoleConfig = viewingUser ? getRoleConfig(viewingUser.role) : null;
+  const viewingStatusConfig = viewingUser ? getStatusConfig(getUserStatus(viewingUser)) : null;
+  const ViewingRoleIcon = viewingRoleConfig?.Icon;
 
   if (loading) {
     return (
@@ -251,7 +252,7 @@ export default function Users() {
                   <tbody className="divide-y divide-gray-100">
                     {usersList.map((targetUser) => {
                       const roleConfig = getRoleConfig(targetUser.role);
-                      const statusConfig = getStatusConfig(targetUser.status);
+                      const statusConfig = getStatusConfig(getUserStatus(targetUser));
                       const isUpdating = updatingUser[targetUser._id];
                       const RoleIcon = roleConfig.Icon;
 
@@ -352,7 +353,7 @@ export default function Users() {
                                         <button
                                           onClick={() => handleRoleUpdate(targetUser._id, 'lodge_owner')}
                                           disabled={isUpdating || targetUser.role === 'lodge_owner'}
-                                          className="w-full flex items-center gap-2 px-4 py-2 text-sm text-blue-700 hover:bg-blue-50"
+                                          className="w-full flex items-center gap-2 px-4 py-2 text-sm text-primary-700 hover:bg-primary-50"
                                         >
                                           <Building2 className="w-4 h-4" />
                                           Make Lodge Owner
@@ -385,7 +386,7 @@ export default function Users() {
                                     <button
                                       onClick={() => handleSuspend(targetUser)}
                                       disabled={isUpdating}
-                                      className="w-full flex items-center gap-2 px-4 py-2 text-sm text-orange-700 hover:bg-orange-50"
+                                      className="w-full flex items-center gap-2 px-4 py-2 text-sm text-[#9A3F22] hover:bg-accent-soft"
                                     >
                                       <Lock className="w-4 h-4" />
                                       Suspend
@@ -478,7 +479,7 @@ export default function Users() {
                       {viewingUser.avatar ? (
                         <img src={viewingUser.avatar} alt={viewingUser.fullName} className="w-full h-full rounded-full object-cover" />
                       ) : (
-                        <RoleIcon className="w-8 h-8 text-gray-400" />
+                        <ViewingRoleIcon className="w-8 h-8 text-gray-400" />
                       )}
                     </div>
                     <div>
@@ -487,12 +488,12 @@ export default function Users() {
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className={`badge ${roleConfig.color} text-base`}>
-                      <RoleIcon className="w-4 h-4" />
-                      {roleConfig.label}
+                    <span className={`badge ${viewingRoleConfig.color} text-base`}>
+                      <ViewingRoleIcon className="w-4 h-4" />
+                      {viewingRoleConfig.label}
                     </span>
-                    <span className={statusConfig.color + ' text-base'}>
-                      {statusConfig.label}
+                    <span className={viewingStatusConfig.color + ' text-base'}>
+                      {viewingStatusConfig.label}
                     </span>
                   </div>
                 </div>
@@ -523,11 +524,11 @@ export default function Users() {
                       </div>
                       <div className="flex justify-between">
                         <dt className="text-gray-500">Role</dt>
-                        <dd><span className={`badge ${roleConfig.color}`}>{roleConfig.label}</span></dd>
+                        <dd><span className={`badge ${viewingRoleConfig.color}`}>{viewingRoleConfig.label}</span></dd>
                       </div>
                       <div className="flex justify-between">
                         <dt className="text-gray-500">Status</dt>
-                        <dd><span className={statusConfig.color}>{statusConfig.label}</span></dd>
+                        <dd><span className={viewingStatusConfig.color}>{viewingStatusConfig.label}</span></dd>
                       </div>
                       <div className="flex justify-between">
                         <dt className="text-gray-500">Email Verified</dt>
@@ -670,7 +671,7 @@ export default function Users() {
                     <>
                       <button
                         onClick={() => handleActivate(viewingUser)}
-                        disabled={updatingUser[viewingUser._id] || viewingUser.status === 'active'}
+                        disabled={updatingUser[viewingUser._id] || viewingUser.isActive !== false}
                         className="btn-success"
                       >
                         <Unlock className="w-4 h-4" />
@@ -678,7 +679,7 @@ export default function Users() {
                       </button>
                       <button
                         onClick={() => handleSuspend(viewingUser)}
-                        disabled={updatingUser[viewingUser._id] || viewingUser.status === 'suspended'}
+                        disabled={updatingUser[viewingUser._id] || viewingUser.isActive === false}
                         className="btn-warning"
                       >
                         <Lock className="w-4 h-4" />
@@ -686,7 +687,7 @@ export default function Users() {
                       </button>
                       <button
                         onClick={() => handleStatusUpdate(viewingUser._id, 'inactive')}
-                        disabled={updatingUser[viewingUser._id] || viewingUser.status === 'inactive'}
+                        disabled={updatingUser[viewingUser._id] || viewingUser.isActive === false}
                         className="btn-secondary"
                       >
                         <XCircle className="w-4 h-4" />

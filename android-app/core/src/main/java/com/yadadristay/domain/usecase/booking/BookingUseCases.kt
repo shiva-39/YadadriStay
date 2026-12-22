@@ -77,11 +77,19 @@ class GetBookingSummaryUseCase @Inject constructor(
                     if (roomCategory == null) {
                         Result.error(Exception("Room category not found"))
                     } else {
-                        // Calculate pricing
+                        // Calculate pricing with the same rule as the server:
+                        // Saturday and Sunday nights use the weekend price.
                         val nights = calculateNights(checkIn, checkOut)
-                        val basePrice = roomCategory.basePrice
-                        val roomCharges = (basePrice * nights * rooms).toInt()
-                        val taxesAndFees = (roomCharges * 0.18).toInt() // 18% tax
+                        val nightlyTotal = runCatching {
+                            val start = java.time.LocalDate.parse(checkIn.take(10))
+                            (0 until nights).sumOf { offset ->
+                                val day = start.plusDays(offset.toLong()).dayOfWeek
+                                val isWeekend = day == java.time.DayOfWeek.SATURDAY || day == java.time.DayOfWeek.SUNDAY
+                                if (isWeekend && roomCategory.weekendPrice > 0) roomCategory.weekendPrice else roomCategory.basePrice
+                            }
+                        }.getOrElse { roomCategory.basePrice * nights }
+                        val roomCharges = Math.round(nightlyTotal * rooms).toInt()
+                        val taxesAndFees = Math.round(roomCharges * 18.0 / 100.0).toInt() // 18% tax
                         val totalAmount = roomCharges + taxesAndFees
 
                         Result.success(BookingSummary(
@@ -202,7 +210,7 @@ class GetUserBookingsUseCase @Inject constructor(
 class CancelBookingUseCase @Inject constructor(
     private val bookingRepository: BookingRepository
 ) {
-    operator suspend fun invoke(bookingId: String): Result<BookingDetail> {
+    operator suspend fun invoke(bookingId: String): Result<Unit> {
         return bookingRepository.cancelBooking(bookingId, "User cancelled")
     }
 }

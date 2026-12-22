@@ -32,7 +32,13 @@ class HomeViewModel @Inject constructor(
     }
 
     fun refresh() {
-        loadInitialData()
+        // Keep an active search result fresh instead of resetting to the full list.
+        val state = _uiState.value
+        if (state.checkInDate != null && state.checkOutDate != null) {
+            search()
+        } else {
+            loadInitialData()
+        }
     }
 
     private fun loadInitialData() {

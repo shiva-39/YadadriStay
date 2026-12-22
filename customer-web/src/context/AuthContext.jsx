@@ -26,8 +26,15 @@ export function AuthProvider({ children }) {
     initAuth()
   }, [])
 
-  const login = useCallback(async (phone, password) => {
-    const response = await authAPI.login({ phone, password })
+  // Step 1: send a 6 digit OTP. purpose is 'login' or 'register'.
+  const requestOtp = useCallback(async (phone, purpose = 'login') => {
+    const response = await authAPI.requestOtp({ phone, purpose })
+    return response.data.data
+  }, [])
+
+  // Step 2: check the OTP and open the customer session.
+  const login = useCallback(async (phone, code) => {
+    const response = await authAPI.verifyOtp({ phone, code, purpose: 'login' })
     const { user, accessToken, refreshToken } = response.data.data
     
     localStorage.setItem('token', accessToken)
@@ -39,8 +46,9 @@ export function AuthProvider({ children }) {
     return response.data
   }, [])
 
-  const register = useCallback(async (data) => {
-    const response = await authAPI.register(data)
+  // Sign up with full name, phone and OTP. No password is needed.
+  const register = useCallback(async ({ fullName, phone, code }) => {
+    const response = await authAPI.verifyOtp({ fullName, phone, code, purpose: 'register' })
     const { user, accessToken, refreshToken } = response.data.data
     
     localStorage.setItem('token', accessToken)
@@ -62,7 +70,7 @@ export function AuthProvider({ children }) {
 
   const updateProfile = useCallback(async (data) => {
     const response = await authAPI.updateProfile(data)
-    const updatedUser = response.data.data
+    const updatedUser = response.data.data?.user || response.data.data
     localStorage.setItem('user', JSON.stringify(updatedUser))
     setUser(updatedUser)
     return response.data
@@ -72,6 +80,7 @@ export function AuthProvider({ children }) {
     user,
     token,
     loading,
+    requestOtp,
     login,
     register,
     logout,

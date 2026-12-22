@@ -13,6 +13,7 @@ const ActivityLog = require('../models/ActivityLog');
 const Notification = require('../models/Notification');
 const AdminSettings = require('../models/AdminSettings');
 const { uploadLodgeImage, uploadLodgeDocument, deleteFile } = require('../utils/cloudinary');
+const { storeImage, storeFile } = require('../utils/media');
 const { NotFoundError, ForbiddenError, BadRequestError, ConflictError } = require('../utils/errors');
 
 /**
@@ -36,9 +37,10 @@ const searchLodges = async (req, res) => {
   } = req.query;
 
   const filters = {};
-  if (minPrice || maxPrice) filters.basePrice = {};
-  if (minPrice) filters.basePrice.$gte = parseFloat(minPrice);
-  if (maxPrice) filters.basePrice.$lte = parseFloat(maxPrice);
+  const parsedMinPrice = minPrice !== undefined && minPrice !== '' ? parseFloat(minPrice) : null;
+  const parsedMaxPrice = maxPrice !== undefined && maxPrice !== '' ? parseFloat(maxPrice) : null;
+  const hasMinPrice = Number.isFinite(parsedMinPrice);
+  const hasMaxPrice = Number.isFinite(parsedMaxPrice);
 
   if (acType) filters.acType = acType;
   if (parking === 'true') filters['facilities.parking'] = true;
@@ -48,6 +50,20 @@ const searchLodges = async (req, res) => {
     ...filters,
     search,
   });
+
+  // Filter by room price even when no dates are selected. The price lives on
+  // active room categories, not on the lodge document.
+  if (hasMinPrice || hasMaxPrice) {
+    const priceQuery = {};
+    if (hasMinPrice) priceQuery.$gte = parsedMinPrice;
+    if (hasMaxPrice) priceQuery.$lte = parsedMaxPrice;
+    const matchingLodgeIds = await RoomCategory.distinct('lodge', {
+      isActive: true,
+      'pricing.basePrice': priceQuery,
+    });
+    const allowedLodgeIds = new Set(matchingLodgeIds.map((id) => String(id)));
+    lodges = lodges.filter((lodge) => allowedLodgeIds.has(String(lodge._id)));
+  }
 
   const lodgeIds = lodges.map(l => l._id);
 
@@ -59,10 +75,10 @@ const searchLodges = async (req, res) => {
     // 1. Fetch all room categories for these lodges in one query
     const categoryQuery = { lodge: { $in: lodgeIds }, isActive: true };
     if (acType) categoryQuery.acType = acType;
-    if (minPrice || maxPrice) {
+    if (hasMinPrice || hasMaxPrice) {
       categoryQuery['pricing.basePrice'] = {};
-      if (minPrice) categoryQuery['pricing.basePrice'].$gte = parseFloat(minPrice);
-      if (maxPrice) categoryQuery['pricing.basePrice'].$lte = parseFloat(maxPrice);
+      if (hasMinPrice) categoryQuery['pricing.basePrice'].$gte = parsedMinPrice;
+      if (hasMaxPrice) categoryQuery['pricing.basePrice'].$lte = parsedMaxPrice;
     }
 
     const allCategories = await RoomCategory.find(categoryQuery)
@@ -363,10 +379,10 @@ const createLodge = async (req, res) => {
   if (req.files && req.files.images) {
     for (let i = 0; i < req.files.images.length; i++) {
       const file = req.files.images[i];
-      const result = await uploadLodgeImage(file.buffer, owner._id.toString());
+      const result = await storeImage(file, (buffer) => uploadLodgeImage(buffer, owner._id.toString()));
       images.push({
-        url: result.secure_url,
-        publicId: result.public_id,
+        url: result.url,
+        publicId: result.publicId,
         isPrimary: i === 0,
         order: i,
       });
@@ -378,13 +394,13 @@ const createLodge = async (req, res) => {
   if (req.files && req.files.videos) {
     for (let i = 0; i < req.files.videos.length; i++) {
       const file = req.files.videos[i];
-      const result = await require('../utils/cloudinary').uploadFile(file.path, {
+      const result = await storeFile(file, {
         folder: `yadadri-stay/lodges/${owner._id}`,
         resource_type: 'video',
       });
       videos.push({
-        url: result.secure_url,
-        publicId: result.public_id,
+        url: result.url,
+        publicId: result.publicId,
         order: i,
       });
     }
@@ -472,10 +488,10 @@ const updateLodge = async (req, res) => {
     const existingCount = lodge.images.length;
     for (let i = 0; i < req.files.images.length; i++) {
       const file = req.files.images[i];
-      const result = await uploadLodgeImage(file.buffer, lodge._id.toString());
+      const result = await storeImage(file, (buffer) => uploadLodgeImage(buffer, lodge._id.toString()));
       lodge.images.push({
-        url: result.secure_url,
-        publicId: result.public_id,
+        url: result.url,
+        publicId: result.publicId,
         isPrimary: existingCount === 0 && i === 0,
         order: existingCount + i,
       });
@@ -487,13 +503,13 @@ const updateLodge = async (req, res) => {
     const existingCount = lodge.videos.length;
     for (let i = 0; i < req.files.videos.length; i++) {
       const file = req.files.videos[i];
-      const result = await require('../utils/cloudinary').uploadFile(file.path, {
+      const result = await storeFile(file, {
         folder: `yadadri-stay/lodges/${lodge._id}`,
         resource_type: 'video',
       });
       lodge.videos.push({
-        url: result.secure_url,
-        publicId: result.public_id,
+        url: result.url,
+        publicId: result.publicId,
         order: existingCount + i,
       });
     }
@@ -554,9 +570,9 @@ const uploadDocuments = async (req, res) => {
   for (const field of documentFields) {
     if (req.files && req.files[field] && req.files[field][0]) {
       const file = req.files[field][0];
-      const result = await uploadLodgeDocument(file.buffer, lodge._id.toString(), field);
-      lodge.documents[field] = result.secure_url;
-      uploaded[field] = result.secure_url;
+      const result = await storeImage(file, (buffer) => uploadLodgeDocument(buffer, lodge._id.toString(), field));
+      lodge.documents[field] = result.url;
+      uploaded[field] = result.url;
     }
   }
 

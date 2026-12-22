@@ -1,5 +1,7 @@
 package com.yadadristay.presentation.transport
 
+import com.yadadristay.ui.theme.Brand
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -8,11 +10,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AirportShuttle
+import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.ElectricRickshaw
+import androidx.compose.material.icons.filled.LocalTaxi
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Icon
@@ -69,7 +76,7 @@ fun TransportBookingScreen(
                     text = "Vehicle",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = Brand.TextSecondary
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -77,25 +84,40 @@ fun TransportBookingScreen(
                 ) {
                     viewModel.vehicleOptions.forEach { option ->
                         val selected = option.apiValue == uiState.vehicle.apiValue
+                        // Selected tile: brand tint fill and 2dp brand border; others: soft grey fill.
                         Column(
                             modifier = Modifier
                                 .weight(1f)
                                 .background(
-                                    if (selected) MaterialTheme.colorScheme.primaryContainer
-                                    else MaterialTheme.colorScheme.surfaceVariant,
-                                    RoundedCornerShape(12.dp)
+                                    if (selected) Brand.PrimaryTint else Brand.InputFill,
+                                    RoundedCornerShape(Brand.RadiusInput)
+                                )
+                                .then(
+                                    if (selected) Modifier
+                                        .border(2.dp, Brand.Primary, RoundedCornerShape(Brand.RadiusInput))
+                                    else Modifier
                                 )
                                 .clickable { viewModel.selectVehicle(option) }
                                 .padding(vertical = 12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text(text = option.icon, fontSize = 22.sp)
+                            Icon(
+                                imageVector = when (option.apiValue) {
+                                    "auto" -> Icons.Filled.ElectricRickshaw
+                                    "car" -> Icons.Filled.DirectionsCar
+                                    "van" -> Icons.Filled.AirportShuttle
+                                    else -> Icons.Filled.LocalTaxi
+                                },
+                                contentDescription = option.label,
+                                tint = if (selected) Brand.Primary else Brand.TextSecondary,
+                                modifier = Modifier.size(24.dp)
+                            )
                             Text(
                                 text = option.label,
                                 fontSize = 12.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = if (selected) Brand.Primary else Brand.TextPrimary
                             )
                         }
                     }
@@ -119,7 +141,7 @@ fun TransportBookingScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(text = "Passengers", fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Text(text = "Passengers", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Brand.TextPrimary)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { viewModel.setPassengers(uiState.passengers - 1) }) {
                             Icon(Icons.Filled.Remove, contentDescription = "Fewer passengers")
@@ -160,7 +182,7 @@ fun TransportBookingScreen(
                 )
 
                 uiState.errorMessage?.let {
-                    Text(text = it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+                    Text(text = it, color = Brand.Destructive, fontSize = 13.sp)
                 }
 
                 YadadriButton(

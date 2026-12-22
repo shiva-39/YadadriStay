@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
+import { useRealtime } from '../services/sync';
 import toast from 'react-hot-toast';
 import {
   Search,
@@ -54,8 +55,8 @@ export default function LodgeApprovals() {
     fetchLodges();
   }, [searchQuery, statusFilter, page]);
 
-  const fetchLodges = async () => {
-    setLoading(true);
+  const fetchLodges = async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
       const params = {
         limit: 20,
@@ -67,8 +68,8 @@ export default function LodgeApprovals() {
 
       const response = await api.get('/admin/lodges', { params });
       setLodges(response.data.data?.lodges || []);
-      setTotalPages(response.data.data?.totalPages || 1);
-      setTotalLodges(response.data.data?.total || 0);
+      setTotalPages(response.data.data?.pagination?.pages || 1);
+      setTotalLodges(response.data.data?.pagination?.total || 0);
     } catch (error) {
       console.error('Failed to fetch lodges:', error);
       toast.error('Failed to load lodges');
@@ -77,19 +78,22 @@ export default function LodgeApprovals() {
     }
   };
 
+  useRealtime(() => fetchLodges({ silent: true }), { entities: ['lodge', 'room_category', 'user'] });
+
   const handleStatusUpdate = async (lodgeId, newStatus, notes = '') => {
     setUpdatingStatus(prev => ({ ...prev, [lodgeId]: true }));
     try {
-      await api.patch(`/admin/lodges/${lodgeId}/status`, {
-        status: newStatus,
-        notes,
-        reviewedBy: user._id,
-      });
+      if (newStatus === 'rejected') {
+        await api.put(`/admin/lodges/${lodgeId}/reject`, { reason: notes });
+      } else {
+        await api.put(`/admin/lodges/${lodgeId}/status`, { status: newStatus });
+      }
       toast.success(`Lodge ${newStatus.replace('_', ' ')} successfully!`);
+      setViewingLodge(null);
       fetchLodges();
     } catch (error) {
       console.error('Failed to update lodge status:', error);
-      toast.error('Failed to update lodge status');
+      toast.error(error.response?.data?.message || 'Failed to update lodge status');
     } finally {
       setUpdatingStatus(prev => ({ ...prev, [lodgeId]: false }));
     }
@@ -234,9 +238,9 @@ export default function LodgeApprovals() {
                           </td>
                           <td className="px-6 py-4">
                             <div>
-                              <p className="font-medium text-gray-900">{lodge.ownerName || 'Unknown'}</p>
-                              <p className="text-sm text-gray-500">{lodge.ownerPhone || 'N/A'}</p>
-                              {lodge.ownerEmail && <p className="text-xs text-gray-400">{lodge.ownerEmail}</p>}
+                              <p className="font-medium text-gray-900">{lodge.owner?.fullName || 'Unknown'}</p>
+                              <p className="text-sm text-gray-500">{lodge.owner?.phone || 'N/A'}</p>
+                              {lodge.owner?.email && <p className="text-xs text-gray-400">{lodge.owner.email}</p>}
                             </div>
                           </td>
                           <td className="px-6 py-4 text-sm text-gray-700">
@@ -251,7 +255,7 @@ export default function LodgeApprovals() {
                             )}
                           </td>
                           <td className="px-6 py-4 text-sm text-gray-700">
-                            {lodge.totalRooms || 0} rooms ({lodge.roomCategories?.length || 0} categories)
+                            {lodge.roomCategories?.length || 0} categories
                           </td>
                           <td className="px-6 py-4 text-sm text-gray-700">
                             {format(new Date(lodge.createdAt), 'dd MMM yyyy')}
@@ -305,7 +309,7 @@ export default function LodgeApprovals() {
                                     <button
                                       onClick={() => handleSuspend(lodge)}
                                       disabled={isUpdating}
-                                      className="w-full flex items-center gap-2 px-4 py-2 text-sm text-orange-700 hover:bg-orange-50"
+                                      className="w-full flex items-center gap-2 px-4 py-2 text-sm text-[#9A3F22] hover:bg-accent-soft"
                                     >
                                       <AlertCircle className="w-4 h-4" />
                                       Suspend
@@ -585,32 +589,32 @@ export default function LodgeApprovals() {
                   </h4>
                   <dl className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
                     <div className="flex justify-between">
-                      <dt className="text-gray-500">Business Name</dt>
-                      <dd className="font-medium">{viewingLodge.ownerBusinessName || 'N/A'}</dd>
+                      <dt className="text-gray-500">Owner Name</dt>
+                      <dd className="font-medium">{viewingLodge.owner?.fullName || 'N/A'}</dd>
                     </div>
                     <div className="flex justify-between">
-                      <dt className="text-gray-500">GST Number</dt>
-                      <dd className="font-mono">{viewingLodge.ownerGST || 'N/A'}</dd>
+                      <dt className="text-gray-500">Phone</dt>
+                      <dd>{viewingLodge.owner?.phone || 'N/A'}</dd>
                     </div>
                     <div className="flex justify-between">
-                      <dt className="text-gray-500">PAN Number</dt>
-                      <dd className="font-mono">{viewingLodge.ownerPAN || 'N/A'}</dd>
+                      <dt className="text-gray-500">Email</dt>
+                      <dd>{viewingLodge.owner?.email || 'N/A'}</dd>
                     </div>
                     <div className="flex justify-between">
-                      <dt className="text-gray-500">UPI ID</dt>
-                      <dd>{viewingLodge.ownerUPI || 'N/A'}</dd>
+                      <dt className="text-gray-500">Verification</dt>
+                      <dd>{viewingLodge.owner?.verificationStatus || 'N/A'}</dd>
                     </div>
                     <div className="flex justify-between">
                       <dt className="text-gray-500">Bank</dt>
-                      <dd>{viewingLodge.ownerBankName || 'N/A'}</dd>
+                      <dd>{viewingLodge.owner?.bankName || 'N/A'}</dd>
                     </div>
                     <div className="flex justify-between">
                       <dt className="text-gray-500">Account</dt>
-                      <dd className="font-mono">{viewingLodge.ownerAccountNumber || 'N/A'}</dd>
+                      <dd className="font-mono">{viewingLodge.owner?.accountNumber || 'N/A'}</dd>
                     </div>
                     <div className="flex justify-between">
                       <dt className="text-gray-500">IFSC</dt>
-                      <dd className="font-mono">{viewingLodge.ownerIFSC || 'N/A'}</dd>
+                      <dd className="font-mono">{viewingLodge.owner?.ifscCode || 'N/A'}</dd>
                     </div>
                     <div className="flex justify-between">
                       <dt className="text-gray-500">Commission Rate</dt>

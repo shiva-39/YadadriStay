@@ -1,5 +1,6 @@
 package com.yadadristay.presentation.booking
 
+import androidx.compose.material.icons.filled.Lock
 import com.yadadristay.presentation.components.Str
 
 import androidx.compose.foundation.background
@@ -39,7 +40,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.graphics.Color
+import com.yadadristay.ui.theme.Brand
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +63,7 @@ import com.yadadristay.presentation.booking.GuestDetailUiModel
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.KingBed
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Home
@@ -98,59 +103,49 @@ fun BookingScreen(
     }
 
     LoadingOverlay(isLoading = uiState.isLoading && uiState.bookingSummary == null) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(0.dp),
-            contentPadding = PaddingValues(0.dp)
-        ) {
-            item {
-                TopAppBar(
-                    modifier = Modifier.fillMaxWidth(),
-                    navigationIcon = {
-                        com.yadadristay.presentation.components.BackButton()
-                    },
-                    title = {
-                        Text(
-                            text = str(LocalContext.current, Str.booking_details),
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        titleContentColor = MaterialTheme.colorScheme.onSurface
+        // Plain Column: app bar on top, scrollable content below, docked confirm bar inside.
+        Column(modifier = Modifier.fillMaxSize()) {
+            TopAppBar(
+                modifier = Modifier.fillMaxWidth(),
+                navigationIcon = {
+                    com.yadadristay.presentation.components.BackButton()
+                },
+                title = {
+                    Text(
+                        text = str(LocalContext.current, Str.booking_details),
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface
                 )
-            }
+            )
 
             if (uiState.bookingSummary != null) {
-                item {
-                    BookingContent(
-                        summary = uiState.bookingSummary!!,
-                        guestDetails = uiState.guestDetails,
-                        specialRequests = uiState.specialRequests,
-                        termsAccepted = uiState.termsAccepted,
-                        onGuestDetailsChange = { viewModel.updateGuestDetails(it) },
-                        onSpecialRequestsChange = { viewModel.updateSpecialRequests(it) },
-                        onAddGuest = { viewModel.addGuest() },
-                        onRemoveGuest = { viewModel.removeGuest(it) },
-                        onTermsChange = { viewModel.setTermsAccepted(it) },
-                        errorMessage = uiState.errorMessage,
-                        isSubmitting = uiState.isLoading,
-                        onContinueClick = { viewModel.confirmBooking() },
-                        // Bounded height: the content owns a scrolling list of its own.
-                        modifier = Modifier.fillParentMaxHeight()
-                    )
-                }
+                BookingContent(
+                    summary = uiState.bookingSummary!!,
+                    guestDetails = uiState.guestDetails,
+                    specialRequests = uiState.specialRequests,
+                    termsAccepted = uiState.termsAccepted,
+                    onGuestDetailsChange = { viewModel.updateGuestDetails(it) },
+                    onSpecialRequestsChange = { viewModel.updateSpecialRequests(it) },
+                    onAddGuest = { viewModel.addGuest() },
+                    onRemoveGuest = { viewModel.removeGuest(it) },
+                    onTermsChange = { viewModel.setTermsAccepted(it) },
+                    errorMessage = uiState.errorMessage,
+                    isSubmitting = uiState.isLoading,
+                    onContinueClick = { viewModel.confirmBooking() },
+                    modifier = Modifier.fillMaxWidth().weight(1f)
+                )
             } else if (!uiState.isLoading) {
-                item {
-                    val errorMsg = uiState.errorMessage ?: str(LocalContext.current, Str.failed_to_load_booking_details)
-                    ErrorState(
-                        message = errorMsg,
-                        onRetry = { viewModel.loadBookingSummary() },
-                        modifier = Modifier.fillMaxSize().padding(top = 100.dp)
-                    )
-                }
+                val errorMsg = uiState.errorMessage ?: str(LocalContext.current, Str.failed_to_load_booking_details)
+                ErrorState(
+                    message = errorMsg,
+                    onRetry = { viewModel.loadBookingSummary() },
+                    modifier = Modifier.fillMaxSize().padding(top = 100.dp)
+                )
             }
         }
     }
@@ -174,15 +169,19 @@ fun BookingContent(
 ) {
     var specialRequestsText by remember { mutableStateOf(specialRequests) }
 
+    // List on top; the white confirm bar is docked right at the bottom of the screen.
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(bottom = 100.dp)
+        modifier = modifier.fillMaxWidth()
     ) {
         LazyColumn(
             modifier = Modifier.weight(1f).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            // Slim 3-step progress bar: Guest Details -> Review -> Payment.
+            item {
+                BookingStepBar(current = 2)
+            }
+
             // Booking Summary Card
             item {
                 BookingSummaryCard(summary = summary)
@@ -193,20 +192,7 @@ fun BookingContent(
             }
 
             // No guest form: the lodge owner assigns the room. The app only collects the
-            // advance and tells the owner to hold the room.
-            item {
-                DividerItem()
-            }
-
-            // Special Requests
-            item {
-                Text(
-                    text = str(LocalContext.current, Str.special_requests),
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
+            // advance and tells the owner to hold the room. Special requests go below.
             item {
                 YadadriTextField(
                     label = str(LocalContext.current, Str.special_requests),
@@ -219,24 +205,55 @@ fun BookingContent(
                 )
             }
 
+            // Quick-tap request chips that add text to the box above.
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Early Check-in", "High Floor", "Airport Pickup").forEach { chip ->
+                        Box(
+                            modifier = Modifier
+                                .background(Brand.PrimaryTint, RoundedCornerShape(Brand.RadiusPill))
+                                .clickable {
+                                    if (!specialRequestsText.contains(chip)) {
+                                        val next = if (specialRequestsText.isBlank()) {
+                                            chip
+                                        } else {
+                                            specialRequestsText.trimEnd().trimEnd(',') + ", " + chip
+                                        }
+                                        specialRequestsText = next
+                                        onSpecialRequestsChange(next)
+                                    }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                        ) {
+                            Text(
+                                text = chip,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Brand.Primary
+                            )
+                        }
+                    }
+                }
+            }
+
             item {
                 DividerItem()
             }
 
-            // Advance notice
+            // Advance notice in a soft amber card.
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer
-                    )
+                    shape = RoundedCornerShape(Brand.RadiusInput),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF3C7)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                 ) {
                     Text(
                         text = "You are paying an advance reservation amount. This advance is non-refundable.",
                         fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(12.dp)
+                        lineHeight = 19.sp,
+                        color = Color(0xFF92400E),
+                        modifier = Modifier.padding(14.dp)
                     )
                 }
             }
@@ -273,10 +290,13 @@ fun BookingSummaryCard(
     summary: BookingSummaryUiModel,
     modifier: Modifier = Modifier.fillMaxWidth()
 ) {
+    // White summary card, 16dp radius, hairline border.
     Card(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+        shape = RoundedCornerShape(Brand.RadiusCard),
+        colors = CardDefaults.cardColors(containerColor = Brand.Surface),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Divider),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -295,13 +315,13 @@ fun BookingSummaryCard(
                     Text(
                         text = summary.lodgeName,
                         fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Brand.TextPrimary
                     )
                     Text(
                         text = summary.roomCategoryName,
                         fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = Brand.TextSecondary
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically
@@ -323,10 +343,15 @@ fun BookingSummaryCard(
                 Box(
                     modifier = Modifier
                         .size(80.dp)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(8.dp)),
+                        .background(Brand.PrimaryTint, RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(text = "🛏️", fontSize = 32.sp)
+                    Icon(
+                        imageVector = Icons.Filled.KingBed,
+                        contentDescription = null,
+                        tint = Brand.Primary,
+                        modifier = Modifier.size(34.dp)
+                    )
                 }
             }
 
@@ -590,9 +615,12 @@ fun TermsCheckbox(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier.fillMaxWidth()
 ) {
+    // The whole row is tappable (48dp tall), not only the small checkbox.
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable { onCheckedChange(!isChecked) }
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -600,16 +628,60 @@ fun TermsCheckbox(
             checked = isChecked,
             onCheckedChange = onCheckedChange,
             colors = androidx.compose.material3.CheckboxDefaults.colors(
-                checkedColor = MaterialTheme.colorScheme.primary,
-                uncheckedColor = MaterialTheme.colorScheme.onSurfaceVariant
+                checkedColor = Brand.Primary,
+                uncheckedColor = Brand.TextSecondary
             )
         )
         androidx.compose.foundation.layout.Spacer(modifier = Modifier.width(12.dp))
         Text(
             text = str(LocalContext.current, Str.terms_agreement),
             fontSize = 14.sp,
-            color = MaterialTheme.colorScheme.onSurface
+            lineHeight = 20.sp,
+            color = Brand.TextPrimary
         )
+    }
+}
+
+@Composable
+fun BookingStepBar(current: Int, modifier: Modifier = Modifier.fillMaxWidth()) {
+    val steps = listOf("Stay", "Review", "Payment")
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        steps.forEachIndexed { index, label ->
+            val step = index + 1
+            val active = step <= current
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .background(
+                            if (active) Brand.Primary else Brand.Divider,
+                            androidx.compose.foundation.shape.CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "$step",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (active) Color.White else Brand.TextSecondary
+                    )
+                }
+                Text(
+                    text = "  $label",
+                    fontSize = 12.sp,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                    color = if (active) Brand.TextPrimary else Brand.TextSecondary,
+                    maxLines = 1
+                )
+            }
+        }
     }
 }
 
@@ -620,42 +692,63 @@ fun BottomConfirmBar(
     enabled: Boolean,
     modifier: Modifier = Modifier.fillMaxWidth()
 ) {
-    Card(
+    // White sticky bar with a hairline on top, trust line, amount on the left, CTA on the right.
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(16.dp),
-        shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+            .background(Brand.Surface)
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(Brand.Divider)
+        )
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Advance to pay",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface
+                Icon(
+                    imageVector = Icons.Filled.Lock,
+                    contentDescription = null,
+                    tint = Brand.Success,
+                    modifier = Modifier.size(12.dp)
                 )
                 Text(
-                    text = "₹$totalAmount",
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    text = "  SSL Encrypted · Instant Confirmation",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Brand.Success
                 )
             }
-
-            YadadriButton(
-                text = str(LocalContext.current, Str.proceed_to_payment),
-                onClick = onClick,
-                enabled = enabled,
-                modifier = Modifier.fillMaxWidth()
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "Advance to pay",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Brand.TextSecondary
+                    )
+                    Text(
+                        text = "₹$totalAmount",
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Brand.TextPrimary
+                    )
+                }
+                YadadriButton(
+                    text = str(LocalContext.current, Str.proceed_to_payment) + " · ₹$totalAmount",
+                    onClick = onClick,
+                    enabled = enabled,
+                    modifier = Modifier.width(230.dp)
+                )
+            }
         }
     }
 }

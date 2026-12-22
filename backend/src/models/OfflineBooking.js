@@ -337,7 +337,7 @@ offlineBookingSchema.methods.cancel = async function (cancelledBy, reason, refun
 
   // Release inventory
   const RoomInventory = mongoose.model('RoomInventory');
-  await RoomInventory.releaseBooking(
+  await RoomInventory.releaseBookingUnified(
     this.lodge,
     this.roomCategory,
     this.checkInDate,

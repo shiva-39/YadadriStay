@@ -180,11 +180,13 @@ roomInventorySchema.statics.ensureInventoryForRange = async function (
 ) {
   const dates = [];
   const current = new Date(startDate);
+  current.setUTCHours(0, 0, 0, 0);
   const end = new Date(endDate);
+  end.setUTCHours(0, 0, 0, 0);
 
   while (current <= end) {
     dates.push(new Date(current));
-    current.setDate(current.getDate() + 1);
+    current.setUTCDate(current.getUTCDate() + 1);
   }
 
   const operations = dates.map((date) => ({
@@ -370,17 +372,39 @@ roomInventorySchema.statics.releaseReservation = async function (
       current.setDate(current.getDate() + 1);
     }
 
+    // Only touch dates that still hold this booking's reservation, and return
+    // exactly the held quantity once. Calling this twice cannot inflate stock.
     const bulkOps = dates.map((date) => ({
       updateOne: {
         filter: {
           lodge: lodgeId,
           roomCategory: roomCategoryId,
           date,
+          'reservedRooms.bookingId': bookingId,
         },
-        update: {
-          $inc: { availableRooms: quantity },
-          $pull: { reservedRooms: { bookingId } },
-        },
+        update: [
+          {
+            $set: {
+              reservedRooms: {
+                $filter: {
+                  input: '$reservedRooms',
+                  as: 'reservation',
+                  cond: { $ne: ['$$reservation.bookingId', bookingId] },
+                },
+              },
+            },
+          },
+          {
+            $set: {
+              availableRooms: {
+                $min: [
+                  { $add: ['$availableRooms', quantity] },
+                  { $max: [0, { $subtract: ['$totalRooms', { $ifNull: ['$blockedRooms', 0] }] }] },
+                ],
+              },
+            },
+          },
+        ],
       },
     }));
 
@@ -718,17 +742,39 @@ roomInventorySchema.statics.releaseReservationFallback = async function (
     current.setDate(current.getDate() + 1);
   }
 
+  // Idempotent release: only dates that still hold this reservation change,
+  // so a repeated release cannot add rooms back twice.
   const bulkOps = dates.map((date) => ({
     updateOne: {
       filter: {
         lodge: lodgeId,
         roomCategory: roomCategoryId,
         date,
+        'reservedRooms.bookingId': bookingId,
       },
-      update: {
-        $inc: { availableRooms: quantity },
-        $pull: { reservedRooms: { bookingId } },
-      },
+      update: [
+        {
+          $set: {
+            reservedRooms: {
+              $filter: {
+                input: '$reservedRooms',
+                as: 'reservation',
+                cond: { $ne: ['$$reservation.bookingId', bookingId] },
+              },
+            },
+          },
+        },
+        {
+          $set: {
+            availableRooms: {
+              $min: [
+                { $add: ['$availableRooms', quantity] },
+                { $max: [0, { $subtract: ['$totalRooms', { $ifNull: ['$blockedRooms', 0] }] }] },
+              ],
+            },
+          },
+        },
+      ],
     },
   }));
 

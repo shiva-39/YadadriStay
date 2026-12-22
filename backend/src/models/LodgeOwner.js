@@ -123,6 +123,7 @@ lodgeOwnerSchema.methods.getDashboardStats = async function () {
   const Booking = mongoose.model('Booking');
   const OfflineBooking = mongoose.model('OfflineBooking');
   const Payment = mongoose.model('Payment');
+  const Settlement = mongoose.model('Settlement');
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -130,20 +131,21 @@ lodgeOwnerSchema.methods.getDashboardStats = async function () {
   tomorrow.setDate(tomorrow.getDate() + 1);
 
   // Get lodges count
-  const lodges = await Lodge.find({ owner: this._id, isActive: true });
+  const lodges = await Lodge.find({ owner: this._id });
+  const lodgeIds = lodges.map((l) => l._id);
 
-  // Get today's arrivals
+  // Get today's arrivals (confirmed plus guests already checked in today)
   const arrivals = await Booking.countDocuments({
-    lodge: { $in: lodges.map((l) => l._id) },
+    lodge: { $in: lodgeIds },
     checkInDate: { $gte: today, $lt: tomorrow },
-    status: 'confirmed',
+    status: { $in: ['confirmed', 'checked_in'] },
   });
 
   // Get upcoming reservations (next 7 days)
   const nextWeek = new Date(today);
   nextWeek.setDate(nextWeek.getDate() + 7);
   const upcoming = await Booking.countDocuments({
-    lodge: { $in: lodges.map((l) => l._id) },
+    lodge: { $in: lodgeIds },
     checkInDate: { $gte: today, $lt: nextWeek },
     status: 'confirmed',
   });
@@ -152,7 +154,7 @@ lodgeOwnerSchema.methods.getDashboardStats = async function () {
   const RoomCategory = mongoose.model('RoomCategory');
   const Inventory = mongoose.model('RoomInventory');
 
-  const roomCategories = await RoomCategory.find({ lodge: { $in: lodges.map((l) => l._id) }, isActive: true });
+  const roomCategories = await RoomCategory.find({ lodge: { $in: lodgeIds }, isActive: true });
   let availableRooms = 0;
   let occupiedRooms = 0;
 
@@ -170,20 +172,32 @@ lodgeOwnerSchema.methods.getDashboardStats = async function () {
 
   // Pending payment verification
   const pendingVerification = await Payment.countDocuments({
-    lodge: { $in: lodges.map((l) => l._id) },
+    lodge: { $in: lodgeIds },
     status: 'pending_verification',
   });
 
-  // Online/Offline booking counts
+  // All online bookings that count toward the owner's business (completed stays stay counted)
   const onlineBookings = await Booking.countDocuments({
-    lodge: { $in: lodges.map((l) => l._id) },
-    status: { $in: ['confirmed', 'pending_payment', 'pending_verification'] },
+    lodge: { $in: lodgeIds },
+    status: { $nin: ['cancelled', 'refunded'] },
   });
 
   const offlineBookings = await OfflineBooking.countDocuments({
-    lodge: { $in: lodges.map((l) => l._id) },
+    lodge: { $in: lodgeIds },
     status: 'confirmed',
   });
+
+  // Revenue comes from verified payments; pending settlement comes from unsettled records.
+  const [revenueAgg, settlementAgg] = await Promise.all([
+    Payment.aggregate([
+      { $match: { lodge: { $in: lodgeIds }, status: 'verified' } },
+      { $group: { _id: null, total: { $sum: '$amount' } } },
+    ]),
+    Settlement.aggregate([
+      { $match: { lodgeOwner: this._id, status: { $in: ['pending', 'processing'] } } },
+      { $group: { _id: null, total: { $sum: '$settlementAmount' } } },
+    ]),
+  ]);
 
   return {
     totalRoomCategories: roomCategories.length,
@@ -195,8 +209,8 @@ lodgeOwnerSchema.methods.getDashboardStats = async function () {
     pendingPaymentVerification: pendingVerification,
     onlineBookingCount: onlineBookings,
     offlineBookingCount: offlineBookings,
-    pendingSettlementAmount: this.pendingSettlementAmount,
-    totalRevenue: this.totalRevenue,
+    pendingSettlementAmount: settlementAgg[0]?.total || 0,
+    totalRevenue: revenueAgg[0]?.total || 0,
   };
 };
 

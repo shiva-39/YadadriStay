@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
+import { useRealtime } from '../services/sync';
 import toast from 'react-hot-toast';
 import {
   Calendar,
@@ -21,15 +22,15 @@ import { format, addDays, startOfMonth, endOfMonth, eachDayOfInterval, isSameDay
 import React from 'react';
 
 const ROOM_TYPE_COLORS = {
-  single: 'bg-blue-100 text-blue-800',
-  double: 'bg-green-100 text-green-800',
-  triple: 'bg-yellow-100 text-yellow-800',
-  quad: 'bg-orange-100 text-orange-800',
-  family: 'bg-purple-100 text-purple-800',
-  dormitory: 'bg-pink-100 text-pink-800',
-  suite: 'bg-indigo-100 text-indigo-800',
-  deluxe: 'bg-teal-100 text-teal-800',
-  standard: 'bg-gray-100 text-gray-800',
+  single: 'bg-primary-50 text-primary-700',
+  double: 'bg-primary-100 text-primary-800',
+  triple: 'bg-[#FFF4E5] text-[#9A3F22]',
+  quad: 'bg-accent-soft text-[#9A3F22]',
+  family: 'bg-[#F3EADB] text-primary-700',
+  dormitory: 'bg-[#FFE5D8] text-[#8F3E25]',
+  suite: 'bg-[#DDE8DC] text-primary-800',
+  deluxe: 'bg-[#EEF3EC] text-primary-700',
+  standard: 'bg-[#F8F1E5] text-primary-700',
 };
 
 export default function Inventory() {
@@ -67,7 +68,7 @@ export default function Inventory() {
 
   const fetchLodges = async () => {
     try {
-      const response = await api.get('/lodges?isActive=true');
+      const response = await api.get('/lodges/owner');
       const lodgesData = response.data.data?.lodges || [];
       setLodges(lodgesData);
       if (lodgesData.length > 0 && !selectedLodgeId) {
@@ -81,7 +82,7 @@ export default function Inventory() {
 
   const fetchCategories = async () => {
     try {
-      const response = await api.get(`/room-categories?lodge=${selectedLodgeId}&isActive=true`);
+      const response = await api.get('/rooms/owner', { params: { lodgeId: selectedLodgeId } });
       const categoriesData = response.data.data?.categories || [];
       setCategories(categoriesData);
       if (categoriesData.length > 0 && !selectedCategoryId) {
@@ -95,10 +96,10 @@ export default function Inventory() {
     }
   };
 
-  const fetchInventory = async () => {
+  const fetchInventory = async ({ silent = false } = {}) => {
     if (!selectedLodgeId || !selectedCategoryId) return;
 
-    setLoading(true);
+    if (!silent) setLoading(true);
     try {
       let startDate, endDate;
       if (viewMode === 'month') {
@@ -112,10 +113,8 @@ export default function Inventory() {
         endDate = endOfMonth(currentMonth);
       }
 
-      const response = await api.get(`/inventory`, {
+      const response = await api.get(`/inventory/category/${selectedCategoryId}`, {
         params: {
-          lodge: selectedLodgeId,
-          roomCategory: selectedCategoryId,
           startDate: format(startDate, 'yyyy-MM-dd'),
           endDate: format(endDate, 'yyyy-MM-dd'),
         },
@@ -134,6 +133,10 @@ export default function Inventory() {
       setLoading(false);
     }
   };
+
+  useRealtime(() => {
+    if (selectedLodgeId && selectedCategoryId) fetchInventory({ silent: true });
+  }, { entities: ['inventory', 'room_category', 'booking', 'payment'] });
 
   const handleCellChange = (dateStr, field, value) => {
     const current = inventory[dateStr] || { date: dateStr, availableRooms: 0, blockedRooms: 0, isClosed: false };
@@ -158,7 +161,7 @@ export default function Inventory() {
 
     setSaving(true);
     try {
-      await api.post('/inventory/bulk-update', { updates, userId: user._id });
+      await api.put(`/inventory/category/${selectedCategoryId}`, { updates });
       toast.success('Inventory updated successfully!');
       fetchInventory();
     } catch (error) {
@@ -287,7 +290,7 @@ export default function Inventory() {
               <div className="flex items-center gap-2 border-l border-gray-200 pl-4 ml-4">
                 <button
                   onClick={() => setViewMode('month')}
-                  className={`px-3 py-1 rounded-lg text-sm font-medium ${
+                  className={`px-3 py-1.5 rounded-full text-sm font-semibold ${
                     viewMode === 'month'
                       ? 'bg-primary-600 text-white'
                       : 'text-gray-600 hover:bg-gray-100'
@@ -297,7 +300,7 @@ export default function Inventory() {
                 </button>
                 <button
                   onClick={() => setViewMode('week')}
-                  className={`px-3 py-1 rounded-lg text-sm font-medium ${
+                  className={`px-3 py-1.5 rounded-full text-sm font-semibold ${
                     viewMode === 'week'
                       ? 'bg-primary-600 text-white'
                       : 'text-gray-600 hover:bg-gray-100'

@@ -177,7 +177,7 @@ class BookingViewModel @Inject constructor(
         discount = summary.discount,
         totalAmount = summary.totalAmount,
         // The API charges a fixed 10% of the room cost as the advance.
-        advanceAmount = summary.roomCharges * 10 / 100
+        advanceAmount = Math.round(summary.roomCharges * 10.0 / 100.0).toInt()
     )
 }
 

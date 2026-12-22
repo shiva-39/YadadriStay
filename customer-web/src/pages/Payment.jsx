@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
-import { CreditCard, Loader2, CheckCircle, AlertCircle, Shield, Mail } from 'lucide-react'
+import { CreditCard, Loader2, CheckCircle, Shield } from 'lucide-react'
 import { bookingsAPI, paymentsAPI } from '../services/api'
+import { useRealtime } from '../services/sync'
 import { useAuth } from '../context/AuthContext'
 import toast from 'react-hot-toast'
 
@@ -11,8 +12,9 @@ export default function Payment() {
   const navigate = useNavigate()
   const [loading, setLoading] = useState(true)
   const [processing, setProcessing] = useState(false)
-  const [payment, setPayment] = useState(null)
   const [booking, setBooking] = useState(null)
+  const [payment, setPayment] = useState(null)
+  const [options, setOptions] = useState(null)
   const [formData, setFormData] = useState({
     upiId: '',
     transactionId: '',
@@ -20,30 +22,41 @@ export default function Payment() {
   })
   const [preview, setPreview] = useState(null)
 
-  useEffect(() => {
-    if (isAuthenticated && bookingId) {
-      loadPaymentData()
-    }
-  }, [isAuthenticated, bookingId])
-
-  const loadPaymentData = async () => {
+  const loadPaymentData = async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true)
     try {
-      const [bookingRes, paymentRes] = await Promise.all([
-        bookingsAPI.getById(bookingId),
-        paymentsAPI.getMyPayments(),
-      ])
-      setBooking(bookingRes.data.data)
-      const userPayments = paymentRes.data.data.items || paymentRes.data.data || []
-      const userPayment = userPayments.find(p => p.booking === bookingId)
-      if (userPayment) {
-        setPayment(userPayment)
+      const bookingRes = await bookingsAPI.getById(bookingId)
+      const b = bookingRes.data.data?.booking || null
+      setBooking(b)
+      setPayment(b?.payment || null)
+      try {
+        const payRes = await paymentsAPI.getByBooking(bookingId)
+        if (payRes.data.data?.payment) setPayment(payRes.data.data.payment)
+      } catch (e) {
+        // No payment record yet; booking.payment is enough.
+      }
+      try {
+        const optRes = await paymentsAPI.getOptions(bookingId)
+        setOptions(optRes.data.data)
+      } catch (e) {
+        setOptions(null)
       }
     } catch (error) {
       console.error('Failed to load payment data:', error)
+      if (!silent) toast.error(error.response?.data?.message || 'Failed to load booking')
+      setBooking(null)
     } finally {
       setLoading(false)
     }
   }
+
+  useEffect(() => {
+    if (isAuthenticated && bookingId) loadPaymentData()
+  }, [isAuthenticated, bookingId])
+
+  useRealtime(() => {
+    if (isAuthenticated && bookingId) loadPaymentData({ silent: true })
+  }, { entities: ['booking', 'payment'] })
 
   const handleFileChange = (e) => {
     const file = e.target.files[0]
@@ -67,23 +80,25 @@ export default function Payment() {
       toast.error('Please upload payment screenshot')
       return
     }
-    if (!formData.transactionId.trim()) {
-      toast.error('Please enter transaction ID')
+    if (formData.transactionId.trim().length < 10) {
+      toast.error('Enter the full UPI transaction reference (at least 10 characters)')
       return
     }
 
     setProcessing(true)
     try {
-      const formDataToSend = new FormData()
-      formDataToSend.append('bookingId', bookingId)
-      formDataToSend.append('amount', booking?.pricing?.advanceAmount || 0)
-      formDataToSend.append('paymentMethod', 'upi')
-      formDataToSend.append('upiId', formData.upiId)
-      formDataToSend.append('transactionId', formData.transactionId)
-      formDataToSend.append('screenshot', formData.screenshot)
+      const form = new FormData()
+      form.append('bookingId', bookingId)
+      form.append('transactionId', formData.transactionId.trim())
+      form.append('upi', JSON.stringify({
+        vpa: options?.upiId || undefined,
+        transactionRef: formData.transactionId.trim(),
+        payerVPA: formData.upiId.trim() || undefined,
+      }))
+      form.append('screenshot', formData.screenshot)
 
-      await paymentsAPI.create(formDataToSend)
-      toast.success('Payment submitted successfully! Awaiting verification.')
+      await paymentsAPI.create(form)
+      toast.success('Payment submitted! The booking is confirmed after admin verification.')
       navigate(`/booking-confirmation/${bookingId}`)
     } catch (error) {
       toast.error(error.response?.data?.message || 'Payment submission failed')
@@ -93,7 +108,7 @@ export default function Payment() {
   }
 
   const formatCurrency = (amount) => {
-    return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0 }).format(amount)
+    return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0 }).format(amount || 0)
   }
 
   if (!isAuthenticated) {
@@ -115,9 +130,24 @@ export default function Payment() {
     )
   }
 
-  const advanceAmount = booking?.pricing?.advanceAmount || 0
-  const totalAmount = booking?.pricing?.totalAmount || 0
-  const balanceAmount = totalAmount - advanceAmount
+  if (!booking) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-4">
+        <div className="text-center max-w-md">
+          <h2 className="text-2xl font-bold text-gray-900 mb-2">Booking Not Found</h2>
+          <Link to="/bookings" className="btn-primary inline-block mt-4">My Bookings</Link>
+        </div>
+      </div>
+    )
+  }
+
+  const advanceAmount = booking.pricing?.advanceAmount || 0
+  const totalAmount = booking.pricing?.totalAmount || 0
+  const balanceAmount = booking.pricing?.remainingAmount ?? Math.max(0, totalAmount - advanceAmount)
+  const paymentStatus = payment?.status || 'awaiting_payment'
+  const canPay = booking.status === 'pending_payment' && ['awaiting_payment', 'rejected'].includes(paymentStatus)
+  const submitted = ['payment_submitted', 'pending_verification'].includes(paymentStatus)
+  const verified = paymentStatus === 'verified'
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -129,13 +159,13 @@ export default function Payment() {
 
           <div className="card overflow-hidden">
             <div className="bg-primary text-white p-6">
-              <div className="flex items-center justify-between mb-4">
-                <h1 className="text-2xl font-bold">Payment</h1>
-                <span className="px-3 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
-                  Awaiting Verification
+              <div className="flex items-center justify-between mb-2">
+                <h1 className="text-2xl font-bold">Pay Advance</h1>
+                <span className="px-3 py-1 rounded-full text-xs font-semibold bg-white/20">
+                  {verified ? 'Payment Verified' : submitted ? 'Under Verification' : canPay ? 'Payment Pending' : String(booking.status).replace(/_/g, ' ')}
                 </span>
               </div>
-              <p className="text-primary/80">Complete your payment to confirm the booking</p>
+              <p className="text-[#F3EADB]/75">Booking {booking.bookingId}</p>
             </div>
 
             <div className="p-6 space-y-6">
@@ -143,12 +173,12 @@ export default function Payment() {
                 <h3 className="section-title mb-4">Payment Summary</h3>
                 <div className="space-y-2 text-sm">
                   <div className="flex justify-between">
-                    <span className="text-gray-600">Advance Paid</span>
-                    <span className="font-semibold text-green-600">{advanceAmount > 0 ? `₹${advanceAmount.toLocaleString('en-IN')}` : 'Not Paid'}</span>
+                    <span className="text-gray-600">Advance to pay now</span>
+                    <span className="font-semibold text-primary">{formatCurrency(advanceAmount)}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-gray-600">Balance Due</span>
-                    <span className="font-semibold text-primary">{formatCurrency(balanceAmount)}</span>
+                    <span className="text-gray-600">Balance at lodge</span>
+                    <span className="font-semibold">{formatCurrency(balanceAmount)}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-gray-600">Total</span>
@@ -157,111 +187,123 @@ export default function Payment() {
                 </div>
               </div>
 
-              <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-yellow-100 rounded-full flex items-center justify-center">
-                    <svg className="w-5 h-5 text-yellow-600" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
+              {canPay && (
+                <>
+                  <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 space-y-2 text-sm text-blue-900">
+                    <p className="font-semibold">Pay {formatCurrency(advanceAmount)} by UPI</p>
+                    {options?.upiId && (
+                      <p>UPI ID: <span className="font-mono font-semibold">{options.upiId}</span></p>
+                    )}
+                    {options?.qrCodeUrl && (
+                      <img src={options.qrCodeUrl} alt="UPI QR Code" className="w-40 h-40 bg-white p-2 rounded-lg" />
+                    )}
+                    <p>After paying, upload the screenshot and enter the transaction reference below.</p>
                   </div>
-                  <div>
-                    <p className="font-semibold text-yellow-800">Pay Balance Before Check-in</p>
-                    <p className="text-sm text-yellow-700">Your booking will be confirmed once payment is verified by admin</p>
-                  </div>
-                </div>
-              </div>
 
-              {payment && payment.status === 'pending_verification' && (
-                <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center">
-                      <Loader2 className="w-5 h-5 text-blue-600 animate-spin" />
+                  {paymentStatus === 'rejected' && payment?.verification?.rejectionReason && (
+                    <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-sm text-red-800">
+                      Last payment was rejected: {payment.verification.rejectionReason}
                     </div>
+                  )}
+
+                  <form onSubmit={handleSubmit} className="space-y-5" encType="multipart/form-data">
                     <div>
-                      <p className="font-semibold text-blue-800">Payment Under Verification</p>
-                      <p className="text-sm text-blue-700">Admin will verify your payment within 24 hours</p>
+                      <label htmlFor="pay-txn" className="block text-sm font-medium mb-2">Transaction ID / UTR *</label>
+                      <input
+                        id="pay-txn"
+                        type="text"
+                        value={formData.transactionId}
+                        onChange={(e) => setFormData(prev => ({ ...prev, transactionId: e.target.value }))}
+                        placeholder="Enter UPI transaction reference"
+                        className="input-field"
+                        required
+                      />
                     </div>
+
+                    <div>
+                      <label htmlFor="pay-upi" className="block text-sm font-medium mb-2">Your UPI ID (optional)</label>
+                      <input
+                        id="pay-upi"
+                        type="text"
+                        value={formData.upiId}
+                        onChange={(e) => setFormData(prev => ({ ...prev, upiId: e.target.value }))}
+                        placeholder="yourname@upi"
+                        className="input-field"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium mb-2">Payment Screenshot *</label>
+                      <div className="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center hover:border-primary/50 transition-colors">
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={handleFileChange}
+                          className="hidden"
+                          id="screenshot-upload"
+                        />
+                        <label htmlFor="screenshot-upload" className="cursor-pointer">
+                          {preview ? (
+                            <div className="relative w-32 h-32 mx-auto mb-2">
+                              <img src={preview} alt="Preview" className="w-full h-full object-cover rounded" />
+                            </div>
+                          ) : (
+                            <div>
+                              <CreditCard className="w-12 h-12 mx-auto text-gray-400 mb-2" />
+                              <p className="text-gray-600">Click to upload payment screenshot</p>
+                              <p className="text-sm text-gray-500 mt-1">PNG, JPG up to 5MB</p>
+                            </div>
+                          )}
+                        </label>
+                      </div>
+                    </div>
+
+                    <button type="submit" disabled={processing || !formData.screenshot} className="btn-primary w-full py-3">
+                      {processing ? (
+                        <>
+                          <Loader2 className="w-5 h-5 animate-spin mr-2" /> Submitting...
+                        </>
+                      ) : (
+                        `Submit Payment ${formatCurrency(advanceAmount)}`
+                      )}
+                    </button>
+
+                    <div className="flex items-center gap-3 p-4 bg-gray-50 rounded-lg">
+                      <Shield className="w-5 h-5 text-gray-400" />
+                      <div>
+                        <p className="font-semibold text-sm">Secure Payment</p>
+                        <p className="text-xs text-gray-500">The admin checks your screenshot and confirms the booking.</p>
+                      </div>
+                    </div>
+                  </form>
+                </>
+              )}
+
+              {submitted && (
+                <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 flex items-center gap-3">
+                  <Loader2 className="w-6 h-6 text-blue-600 animate-spin flex-shrink-0" />
+                  <div>
+                    <p className="font-semibold text-blue-800">Payment Under Verification</p>
+                    <p className="text-sm text-blue-700">The admin will verify your payment soon. This page updates live.</p>
                   </div>
                 </div>
               )}
 
-              {!payment || payment.status === 'awaiting_payment' ? (
-                <form onSubmit={handleSubmit} className="space-y-5" encType="multipart/form-data">
-                  <div>
-                    <label className="block text-sm font-medium mb-2">UPI ID (Optional)</label>
-                    <input
-                      type="text"
-                      value={formData.upiId}
-                      onChange={(e) => setFormData(prev => ({ ...prev, upiId: e.target.value }))}
-                      placeholder="yourname@upi"
-                      className="input-field"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium mb-2">Transaction ID *</label>
-                    <input
-                      type="text"
-                      value={formData.transactionId}
-                      onChange={(e) => setFormData(prev => ({ ...prev, transactionId: e.target.value }))}
-                      placeholder="Enter UPI transaction reference"
-                      className="input-field"
-                      required
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium mb-2">Payment Screenshot *</label>
-                    <div className="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center hover:border-primary/50 transition-colors">
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={handleFileChange}
-                        className="hidden"
-                        id="screenshot-upload"
-                      />
-                      <label htmlFor="screenshot-upload" className="cursor-pointer">
-                        {preview ? (
-                          <div className="relative w-32 h-32 mx-auto mb-2">
-                            <img src={preview} alt="Preview" className="w-full h-full object-cover rounded" />
-                            <button type="button" onClick={() => { setFormData(prev => ({ ...prev, screenshot: null })); setPreview(null); }} className="absolute top-1 right-1 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs">×</button>
-                          </div>
-                        ) : (
-                          <div>
-                            <svg className="w-12 h-12 mx-auto text-gray-400 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2-2v12a2 2 0 002 2z"/></svg>
-                            <p className="text-gray-600">Click to upload payment screenshot</p>
-                            <p className="text-sm text-gray-500 mt-1">PNG, JPG up to 5MB</p>
-                          </div>
-                        )}
-                      </label>
-                    </div>
-                  </div>
-
-                  <button type="submit" disabled={processing || !formData.screenshot} className="btn-primary w-full py-3">
-                    {processing ? (
-                      <>
-                        <Loader2 className="w-5 h-5 animate-spin mr-2" />
-                        Submitting...
-                      </>
-                    ) : (
-                      'Submit Payment'
-                    )}
-                  </button>
-
-                  <div className="flex items-center gap-3 p-4 bg-gray-50 rounded-lg">
-                    <Shield className="w-5 h-5 text-gray-400" />
-                    <div>
-                      <p className="font-semibold text-sm">Secure Payment</p>
-                      <p className="text-xs text-gray-500">Your payment details are encrypted and secure</p>
-                    </div>
-                  </div>
-                </form>
-              ) : (
-                <div className="text-center py-8">
+              {verified && (
+                <div className="text-center py-6">
                   <CheckCircle className="w-16 h-16 text-green-500 mx-auto mb-4" />
-                  <h3 className="text-xl font-semibold text-green-700 mb-2">Payment Submitted!</h3>
-                  <p className="text-gray-600 mb-6">Your payment is under admin verification. You'll be notified once verified.</p>
-                  <Link to={`/booking/${bookingId}`} className="btn-primary inline-flex items-center gap-2">
-                    View Booking
-                  </Link>
+                  <h3 className="text-xl font-semibold text-green-700 mb-2">Payment Verified</h3>
+                  <p className="text-gray-600 mb-6">Your booking is confirmed.</p>
+                  <Link to={`/booking/${bookingId}`} className="btn-primary inline-flex items-center gap-2">View Booking</Link>
+                </div>
+              )}
+
+              {!canPay && !submitted && !verified && (
+                <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 text-sm text-yellow-800">
+                  This booking cannot take a payment now. Status: {String(booking.status).replace(/_/g, ' ')}.
+                  <div className="mt-3">
+                    <Link to={`/booking/${bookingId}`} className="btn-primary inline-flex">View Booking</Link>
+                  </div>
                 </div>
               )}
             </div>
@@ -269,5 +311,5 @@ export default function Payment() {
         </div>
       </div>
     </div>
-)
+  )
 }

@@ -15,6 +15,13 @@ data class ApiResponse<T>(
     @Json(name = "details") val details: ApiErrorDetails? = null
 )
 
+/** GET /sync/state — cheap public change feed used for live updates. */
+data class SyncStateData(
+    @Json(name = "seq") val seq: Long = 0,
+    @Json(name = "at") val at: Long = 0,
+    @Json(name = "entities") val entities: Map<String, Long> = emptyMap()
+)
+
 data class ApiErrorDetails(
     @Json(name = "errors") val errors: List<ApiError>? = null,
     @Json(name = "field") val field: String? = null
@@ -89,9 +96,14 @@ data class MyBookingsEnvelope(
     @Json(name = "pagination") val pagination: Pagination = Pagination()
 )
 
-/** GET /bookings/{id}, PATCH /bookings/{id}/cancel */
+/** GET /bookings/{id} */
 data class BookingEnvelope(
     @Json(name = "booking") val booking: Booking? = null,
+    @Json(name = "refundAmount") val refundAmount: Double? = null
+)
+
+/** PATCH /bookings/{id}/cancel: the nested booking is not populated, so only refund info is read. */
+data class CancelBookingEnvelope(
     @Json(name = "refundAmount") val refundAmount: Double? = null
 )
 

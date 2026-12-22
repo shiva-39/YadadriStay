@@ -50,9 +50,14 @@ function Settings() {
 
   const handleSave = async (section) => {
     setLoading(true)
-    await new Promise(r => setTimeout(r, 500))
-    toast.success(`${section.charAt(0).toUpperCase() + section.slice(1)} settings saved!`)
-    setLoading(false)
+    try {
+      localStorage.setItem('customerPrefs', JSON.stringify(prefs))
+      toast.success(`${section.charAt(0).toUpperCase() + section.slice(1)} settings saved!`)
+    } catch {
+      toast.error('Could not save settings')
+    } finally {
+      setLoading(false)
+    }
   }
 
   const handleLogout = async () => {
@@ -182,8 +187,7 @@ function Settings() {
                 {activeSection === 'security' && (
                   <div className="space-y-6">
                     <h3 className="section-title">Security</h3>
-                    <Link to="/profile" className="btn-outline w-full sm:w-auto">Change Password</Link>
-                    <p className="text-sm text-gray-500">Your account is protected with secure authentication. Phone number is verified.</p>
+                    <p className="text-sm text-gray-500">Your account is protected with OTP login. No password is needed. Your phone number is verified.</p>
                   </div>
                 )}
 

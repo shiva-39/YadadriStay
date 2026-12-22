@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
+import { useRealtime } from '../services/sync';
 import {
   Building2,
   DoorOpen,
@@ -11,6 +12,7 @@ import {
   CreditCard,
   AlertCircle,
   ChevronRight,
+  BookOpen,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -19,57 +21,57 @@ const statCards = [
     name: 'Total Room Categories',
     key: 'totalRoomCategories',
     icon: DoorOpen,
-    color: 'bg-blue-500',
-    bgColor: 'bg-blue-50',
+    color: 'bg-primary-600',
+    bgColor: 'bg-primary-50',
   },
   {
     name: 'Total Rooms',
     key: 'totalRooms',
     icon: Building2,
-    color: 'bg-green-500',
-    bgColor: 'bg-green-50',
+    color: 'bg-primary-500',
+    bgColor: 'bg-primary-100',
   },
   {
     name: "Today's Arrivals",
     key: 'todaysArrivals',
     icon: CalendarDays,
-    color: 'bg-orange-500',
-    bgColor: 'bg-orange-50',
+    color: 'bg-accent',
+    bgColor: 'bg-accent-soft',
   },
   {
     name: 'Upcoming (7 days)',
     key: 'upcomingReservations',
     icon: Clock,
-    color: 'bg-purple-500',
-    bgColor: 'bg-purple-50',
+    color: 'bg-primary-700',
+    bgColor: 'bg-primary-50',
   },
   {
     name: 'Available Rooms',
     key: 'availableRooms',
     icon: DoorOpen,
-    color: 'bg-teal-500',
-    bgColor: 'bg-teal-50',
+    color: 'bg-primary-400',
+    bgColor: 'bg-primary-50',
   },
   {
     name: 'Occupied Rooms',
     key: 'occupiedRooms',
     icon: Users,
-    color: 'bg-red-500',
-    bgColor: 'bg-red-50',
+    color: 'bg-[#B4502F]',
+    bgColor: 'bg-accent-soft',
   },
   {
     name: 'Pending Verification',
     key: 'pendingPaymentVerification',
     icon: AlertCircle,
-    color: 'bg-yellow-500',
-    bgColor: 'bg-yellow-50',
+    color: 'bg-[#D97706]',
+    bgColor: 'bg-[#FFF4E5]',
   },
   {
     name: 'Online Bookings',
     key: 'onlineBookingCount',
     icon: CreditCard,
-    color: 'bg-indigo-500',
-    bgColor: 'bg-indigo-50',
+    color: 'bg-primary-800',
+    bgColor: 'bg-primary-100',
   },
 ];
 
@@ -87,12 +89,12 @@ export default function Dashboard() {
   const fetchDashboardData = async () => {
     try {
       const [statsRes, bookingsRes, lodgesRes] = await Promise.all([
-        api.get('/lodge-owner/dashboard-stats'),
-        api.get('/bookings?limit=5&sort=-createdAt'),
-        api.get('/lodges?isActive=true'),
+        api.get('/users/owner/stats'),
+        api.get('/bookings/owner?limit=5'),
+        api.get('/lodges/owner'),
       ]);
 
-      setStats(statsRes.data.data || {});
+      setStats(statsRes.data.data?.stats || {});
       setRecentBookings(bookingsRes.data.data?.bookings || []);
       setLodges(lodgesRes.data.data?.lodges || []);
     } catch (error) {
@@ -102,6 +104,10 @@ export default function Dashboard() {
       setLoading(false);
     }
   };
+
+  useRealtime(fetchDashboardData, {
+    entities: ['booking', 'payment', 'lodge', 'inventory', 'room_category', 'offline_booking', 'settlement', 'review'],
+  });
 
   if (loading) {
     return (
@@ -151,7 +157,7 @@ export default function Dashboard() {
                   ₹{totalRevenue.toLocaleString('en-IN')}
                 </p>
               </div>
-              <div className="w-16 h-16 bg-primary-100 rounded-xl flex items-center justify-center">
+              <div className="w-16 h-16 bg-primary-100 rounded-2xl flex items-center justify-center">
                 <TrendingUp className="w-8 h-8 text-primary-600" />
               </div>
             </div>
@@ -166,8 +172,8 @@ export default function Dashboard() {
                   ₹{pendingSettlement.toLocaleString('en-IN')}
                 </p>
               </div>
-              <div className="w-16 h-16 bg-yellow-100 rounded-xl flex items-center justify-center">
-                <CreditCard className="w-8 h-8 text-yellow-600" />
+              <div className="w-16 h-16 bg-accent-soft rounded-2xl flex items-center justify-center">
+                <CreditCard className="w-8 h-8 text-[#9A3F22]" />
               </div>
             </div>
           </div>
@@ -305,7 +311,7 @@ export default function Dashboard() {
                       {recentBookings.map((booking) => (
                         <tr key={booking._id} className="hover:bg-gray-50">
                           <td className="px-4 py-3 text-sm font-medium text-gray-900">
-                            {booking.bookingNumber || booking._id.toString().slice(-8).toUpperCase()}
+                            {booking.bookingId || booking._id.toString().slice(-8).toUpperCase()}
                           </td>
                           <td className="px-4 py-3 text-sm text-gray-700">
                             {booking.customerName || booking.customer?.fullName || 'Unknown'}
@@ -328,7 +334,7 @@ export default function Dashboard() {
                             </span>
                           </td>
                           <td className="px-4 py-3 text-sm font-medium text-gray-900 text-right">
-                            ₹{booking.totalAmount?.toLocaleString('en-IN') || '0'}
+                            ₹{(booking.pricing?.totalAmount ?? booking.totalAmount ?? 0).toLocaleString('en-IN')}
                           </td>
                         </tr>
                       ))}

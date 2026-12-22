@@ -15,17 +15,27 @@ const { catchAsync } = require('../middleware/errorHandler');
 
 /**
  * @route POST /api/auth/register
- * @desc Register new user
+ * @desc Password sign up is turned off. Customers sign up with an OTP.
  * @access Public
  */
-router.post('/register', rules.register, handleValidation, catchAsync(authController.register));
+router.post('/register', (req, res) => {
+  res.status(410).json({
+    success: false,
+    message: 'Password sign up is turned off. Please sign up with an OTP.',
+  });
+});
 
 /**
  * @route POST /api/auth/login
- * @desc Login user
+ * @desc Password login is turned off. Everyone logs in with an OTP.
  * @access Public
  */
-router.post('/login', rules.login, handleValidation, catchAsync(authController.login));
+router.post('/login', (req, res) => {
+  res.status(410).json({
+    success: false,
+    message: 'Password login is turned off. Please log in with an OTP.',
+  });
+});
 
 /**
  * @route POST /api/auth/otp/request
@@ -74,7 +84,12 @@ router.put('/me', authenticate, rules.updateProfile, handleValidation, catchAsyn
  * @desc Change password
  * @access Private
  */
-router.put('/change-password', authenticate, rules.changePassword, handleValidation, catchAsync(authController.changePassword));
+router.put('/change-password', authenticate, (req, res) => {
+  res.status(410).json({
+    success: false,
+    message: 'Passwords are not used. Please log in with an OTP.',
+  });
+});
 
 /**
  * @route POST /api/auth/forgot-password

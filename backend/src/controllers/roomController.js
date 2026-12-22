@@ -9,6 +9,7 @@ const Lodge = require('../models/Lodge');
 const Booking = require('../models/Booking');
 const ActivityLog = require('../models/ActivityLog');
 const { uploadRoomImage, deleteFile } = require('../utils/cloudinary');
+const { storeImage, storeFile } = require('../utils/media');
 const { NotFoundError, ForbiddenError, BadRequestError, ConflictError } = require('../utils/errors');
 
 /**
@@ -151,10 +152,10 @@ const createRoomCategory = async (req, res) => {
   if (req.files && req.files.images) {
     for (let i = 0; i < req.files.images.length; i++) {
       const file = req.files.images[i];
-      const result = await uploadRoomImage(file.buffer, lodgeId, 'new');
+      const result = await storeImage(file, (buffer) => uploadRoomImage(buffer, lodgeId, 'new'));
       images.push({
-        url: result.secure_url,
-        publicId: result.public_id,
+        url: result.url,
+        publicId: result.publicId,
         isPrimary: i === 0,
         order: i,
       });
@@ -166,13 +167,13 @@ const createRoomCategory = async (req, res) => {
   if (req.files && req.files.videos) {
     for (let i = 0; i < req.files.videos.length; i++) {
       const file = req.files.videos[i];
-      const result = await require('../utils/cloudinary').uploadFile(file.path, {
+      const result = await storeFile(file, {
         folder: `yadadri-stay/lodges/${lodgeId}/rooms`,
         resource_type: 'video',
       });
       videos.push({
-        url: result.secure_url,
-        publicId: result.public_id,
+        url: result.url,
+        publicId: result.publicId,
         order: i,
       });
     }
@@ -308,9 +309,11 @@ const updateRoomCategory = async (req, res) => {
     checkOutDate: { $gte: new Date() },
   });
 
+  const previousTotalRooms = category.totalRooms;
   const allowedUpdates = [
-    'name', 'description', 'pricing', 'amenities', 'isActive',
-    'displayOrder', 'pricingRules', 'images', 'videos',
+    'name', 'description', 'capacity', 'type', 'acType', 'totalRooms',
+    'pricing', 'amenities', 'isActive', 'displayOrder', 'pricingRules',
+    'images', 'videos',
   ];
 
   // If there are active bookings, don't allow capacity/type changes
@@ -328,10 +331,10 @@ const updateRoomCategory = async (req, res) => {
     const existingCount = category.images.length;
     for (let i = 0; i < req.files.images.length; i++) {
       const file = req.files.images[i];
-      const result = await uploadRoomImage(file.buffer, category.lodge.toString(), category._id.toString());
+      const result = await storeImage(file, (buffer) => uploadRoomImage(buffer, category.lodge.toString(), category._id.toString()));
       category.images.push({
-        url: result.secure_url,
-        publicId: result.public_id,
+        url: result.url,
+        publicId: result.publicId,
         isPrimary: existingCount === 0 && i === 0,
         order: existingCount + i,
       });
@@ -343,19 +346,48 @@ const updateRoomCategory = async (req, res) => {
     const existingCount = category.videos.length;
     for (let i = 0; i < req.files.videos.length; i++) {
       const file = req.files.videos[i];
-      const result = await require('../utils/cloudinary').uploadFile(file.path, {
+      const result = await storeFile(file, {
         folder: `yadadri-stay/lodges/${category.lodge}/rooms/${category._id}`,
         resource_type: 'video',
       });
       category.videos.push({
-        url: result.secure_url,
-        publicId: result.public_id,
+        url: result.url,
+        publicId: result.publicId,
         order: existingCount + i,
       });
     }
   }
 
   await category.save();
+
+  // If total rooms changed, adjust future inventory the same way.
+  if (category.totalRooms !== previousTotalRooms) {
+    const delta = category.totalRooms - previousTotalRooms;
+    await RoomInventory.updateMany(
+      {
+        roomCategory: category._id,
+        date: { $gte: new Date() },
+      },
+      [
+        {
+          $set: {
+            totalRooms: category.totalRooms,
+            availableRooms: {
+              $max: [
+                0,
+                {
+                  $min: [
+                    category.totalRooms,
+                    { $add: ['$availableRooms', delta] },
+                  ],
+                },
+              ],
+            },
+          },
+        },
+      ]
+    );
+  }
 
   // If pricing changed, update future inventory price snapshots
   if (req.body.pricing) {

@@ -204,18 +204,29 @@ roomCategorySchema.virtual('primaryImage').get(function () {
 });
 
 // Pre-save middleware
-roomCategorySchema.pre('save', function (next) {
+roomCategorySchema.pre('save', async function () {
   if (this.isModified('name') || !this.slug) {
-    this.slug = this.name
+    const base = this.name
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/(^-|-$)/g, '');
+    let slug = base;
+    let suffix = 1;
+    while (
+      await this.constructor.exists({
+        lodge: this.lodge,
+        slug,
+        _id: { $ne: this._id },
+      })
+    ) {
+      slug = `${base}-${suffix++}`;
+    }
+    this.slug = slug;
   }
   // Ensure maxOccupancy >= adults + children
   if (this.capacity.maxOccupancy < this.capacity.adults + this.capacity.children) {
     this.capacity.maxOccupancy = this.capacity.adults + this.capacity.children;
   }
-  next();
 });
 
 // Method to calculate price for given dates

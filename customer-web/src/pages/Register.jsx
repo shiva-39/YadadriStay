@@ -1,78 +1,84 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Eye, EyeOff, Mail, Lock, Phone, User, AlertCircle, CheckCircle } from 'lucide-react'
+import { Phone, User, AlertCircle, ArrowLeft } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import toast from 'react-hot-toast'
 
 export default function Register() {
-  const { register } = useAuth()
+  const { requestOtp, register } = useAuth()
   const navigate = useNavigate()
-  const [formData, setFormData] = useState({
-    fullName: '',
-    phone: '',
-    email: '',
-    password: '',
-    confirmPassword: '',
-  })
+  const [step, setStep] = useState('details')
+  const [formData, setFormData] = useState({ fullName: '', phone: '' })
+  const [otp, setOtp] = useState('')
+  const [cooldown, setCooldown] = useState(0)
+  const [devCode, setDevCode] = useState('')
   const [errors, setErrors] = useState({})
-  const [showPassword, setShowPassword] = useState(false)
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [loading, setLoading] = useState(false)
-  const [step, setStep] = useState(1)
 
-  const validateStep1 = () => {
+  useEffect(() => {
+    if (cooldown <= 0) return
+    const timer = setTimeout(() => setCooldown((c) => (c <= 1 ? 0 : c - 1)), 1000)
+    return () => clearTimeout(timer)
+  }, [cooldown])
+
+  const cleanPhone = formData.phone.replace(/\D/g, '').slice(0, 10)
+
+  // Step 1: check name and phone, then ask the server to send an OTP.
+  const handleSendOtp = async (e) => {
+    if (e) e.preventDefault()
     const newErrors = {}
-    if (!formData.fullName.trim()) newErrors.fullName = 'Full name is required'
-    else if (formData.fullName.trim().length < 2) newErrors.fullName = 'Name must be at least 2 characters'
-    if (!formData.phone) newErrors.phone = 'Phone number is required'
-    else if (!/^[6-9]\d{9}$/.test(formData.phone)) newErrors.phone = 'Enter a valid 10-digit Indian phone number'
-    if (!formData.email) newErrors.email = 'Email is required'
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) newErrors.email = 'Enter a valid email address'
+    if (formData.fullName.trim().length < 2) newErrors.fullName = 'Full name is required'
+    if (!cleanPhone) newErrors.phone = 'Phone number is required'
+    else if (!/^[6-9]\d{9}$/.test(cleanPhone)) newErrors.phone = 'Enter a valid 10-digit Indian phone number'
     setErrors(newErrors)
-    return Object.keys(newErrors).length === 0
-  }
+    if (Object.keys(newErrors).length > 0) return
 
-  const validateStep2 = () => {
-    const newErrors = {}
-    if (!formData.password) newErrors.password = 'Password is required'
-    else if (formData.password.length < 8) newErrors.password = 'Password must be at least 8 characters'
-    else if (!/(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/.test(formData.password)) {
-      newErrors.password = 'Password must contain uppercase, lowercase, and number'
+    setLoading(true)
+    try {
+      const data = await requestOtp(cleanPhone, 'register')
+      setStep('otp')
+      setOtp('')
+      setDevCode(data?.devCode || '')
+      setCooldown(data?.resendAfterSeconds || 30)
+      toast.success('OTP sent to your mobile number')
+    } catch (error) {
+      const message = error.response?.data?.message || 'Could not send OTP. Please try again.'
+      setErrors({ form: message })
+      toast.error(message)
+    } finally {
+      setLoading(false)
     }
-    if (!formData.confirmPassword) newErrors.confirmPassword = 'Please confirm your password'
-    else if (formData.password !== formData.confirmPassword) newErrors.confirmPassword = 'Passwords do not match'
-    setErrors(newErrors)
-    return Object.keys(newErrors).length === 0
   }
 
-  const handleSubmit = async (e) => {
+  // Step 2: check the OTP and create the account.
+  const handleVerifyOtp = async (e) => {
     e.preventDefault()
-    if (step === 1) {
-      if (!validateStep1()) return
-      setStep(2)
-    } else {
-      if (!validateStep2()) return
-      setLoading(true)
-      try {
-        await register({
-          fullName: formData.fullName.trim(),
-          phone: formData.phone,
-          email: formData.email,
-          password: formData.password,
-        })
-        toast.success('Account created successfully!')
-        navigate('/')
-      } catch (error) {
-        const message = error.response?.data?.message || 'Registration failed'
-        setErrors({ form: message })
-        toast.error(message)
-      } finally {
-        setLoading(false)
-      }
+    if (!/^\d{6}$/.test(otp)) {
+      setErrors({ otp: 'Enter the 6 digit OTP' })
+      return
+    }
+
+    setLoading(true)
+    setErrors({})
+    try {
+      await register({ fullName: formData.fullName.trim(), phone: cleanPhone, code: otp })
+      toast.success('Account created successfully!')
+      navigate('/')
+    } catch (error) {
+      const message = error.response?.data?.message || 'Registration failed. Please try again.'
+      setErrors({ otp: message })
+      toast.error(message)
+    } finally {
+      setLoading(false)
     }
   }
 
-  const goBack = () => setStep(1)
+  const changeDetails = () => {
+    setStep('details')
+    setOtp('')
+    setDevCode('')
+    setErrors({})
+  }
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-primary/5 via-white to-accent/5 flex items-center justify-center p-4">
@@ -83,132 +89,139 @@ export default function Register() {
             <span className="text-3xl font-bold text-primary">Yadadri Stay</span>
           </Link>
           <div className="flex justify-center gap-2 mb-6">
-            <div className={`w-16 h-1 rounded-full transition-colors ${step === 1 ? 'bg-primary' : 'bg-gray-200'}`} />
+            <div className={`w-16 h-1 rounded-full transition-colors ${step === 'details' ? 'bg-primary' : 'bg-gray-200'}`} />
             <div className="w-2 h-1 bg-gray-200 mx-1" />
-            <div className={`w-16 h-1 rounded-full transition-colors ${step === 2 ? 'bg-primary' : 'bg-gray-200'}`} />
+            <div className={`w-16 h-1 rounded-full transition-colors ${step === 'otp' ? 'bg-primary' : 'bg-gray-200'}`} />
           </div>
-          <h1 className="text-2xl font-bold text-gray-900">{step === 1 ? 'Create Your Account' : 'Set Your Password'}</h1>
+          <h1 className="text-2xl font-bold text-gray-900">
+            {step === 'details' ? 'Create Your Account' : 'Verify Your Mobile Number'}
+          </h1>
           <p className="text-gray-600 mt-1">
-            {step === 1 ? 'Enter your details to get started' : 'Create a strong password for your account'}
+            {step === 'details' ? 'Enter your name and mobile number. No password is needed.' : 'Enter the 6 digit OTP sent to your mobile number.'}
           </p>
         </div>
 
         <div className="bg-white rounded-2xl shadow-xl p-8">
-          <form onSubmit={handleSubmit} className="space-y-5" noValidate>
-            {step === 1 && (
-              <>
-                <div className="grid grid-cols-2 gap-4">
+          {step === 'details' && (
+            <form onSubmit={handleSendOtp} className="space-y-5" noValidate>
+              <div>
+                <label htmlFor="fullName" className="block text-sm font-medium text-gray-700 mb-1">Full Name</label>
+                <div className="relative">
+                  <User className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+                  <input
+                    id="fullName"
+                    type="text"
+                    value={formData.fullName}
+                    onChange={(e) => {
+                      setFormData((prev) => ({ ...prev, fullName: e.target.value }))
+                      if (errors.fullName) setErrors((prev) => ({ ...prev, fullName: '' }))
+                    }}
+                    placeholder="Full Name"
+                    className={`input-field pl-10 ${errors.fullName ? 'border-red-500 focus:ring-red-500' : ''}`}
+                    autoComplete="name"
+                    disabled={loading}
+                  />
+                </div>
+                {errors.fullName && <p className="mt-1 text-sm text-red-500">{errors.fullName}</p>}
+              </div>
+              <div>
+                <label htmlFor="phone" className="block text-sm font-medium text-gray-700 mb-1">Phone Number</label>
+                <div className="relative">
+                  <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+                  <input
+                    id="phone"
+                    type="tel"
+                    inputMode="numeric"
+                    value={formData.phone}
+                    onChange={(e) => {
+                      setFormData((prev) => ({ ...prev, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }))
+                      if (errors.phone || errors.form) setErrors((prev) => ({ ...prev, phone: '', form: '' }))
+                    }}
+                    placeholder="9876543210"
+                    className={`input-field pl-10 ${errors.phone ? 'border-red-500 focus:ring-red-500' : ''}`}
+                    maxLength={10}
+                    autoComplete="tel"
+                    disabled={loading}
+                  />
+                </div>
+                {errors.phone && <p className="mt-1 text-sm text-red-500">{errors.phone}</p>}
+              </div>
+
+              {errors.form && (
+                <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm flex items-center gap-2">
+                  <AlertCircle className="w-5 h-5 flex-shrink-0" />
                   <div>
-                    <label htmlFor="fullName" className="block text-sm font-medium text-gray-700 mb-1">Full Name</label>
-                    <div className="relative">
-                      <User className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-                      <input
-                        id="fullName"
-                        type="text"
-                        value={formData.fullName}
-                        onChange={(e) => setFormData(prev => ({ ...prev, fullName: e.target.value }))}
-                        placeholder="Full Name"
-                        className={`input-field pl-10 ${errors.fullName ? 'border-red-500 focus:ring-red-500' : ''}`}
-                        autoComplete="name"
-                      />
-                      {errors.fullName && <p className="mt-1 text-sm text-red-500">{errors.fullName}</p>}
-                    </div>
-                  </div>
-                  <div>
-                    <label htmlFor="phone" className="block text-sm font-medium text-gray-700 mb-1">Phone Number</label>
-                    <div className="relative">
-                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">+91</span>
-                      <input
-                        id="phone"
-                        type="tel"
-                        value={formData.phone}
-                        onChange={(e) => setFormData(prev => ({ ...prev, phone: e.target.value.replace(/\D/g, '') }))}
-                        placeholder="9876543210"
-                        className="input-field pl-14"
-                        maxLength={10}
-                        pattern="[6-9][0-9]{9}"
-                      />
-                      {errors.phone && <p className="mt-1 text-sm text-red-500">{errors.phone}</p>}
-                    </div>
+                    <p>{errors.form}</p>
+                    {/already registered/i.test(errors.form) && (
+                      <Link to="/login" className="font-semibold underline">Go to login</Link>
+                    )}
                   </div>
                 </div>
-                <div>
-                  <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">Email</label>
-                  <div className="relative">
-                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-                    <input
-                      id="email"
-                      type="email"
-                      value={formData.email}
-                      onChange={(e) => setFormData(prev => ({ ...prev, email: e.target.value.toLowerCase() }))}
-                      placeholder="email@example.com"
-                      className={`input-field pl-10 ${errors.email ? 'border-red-500 focus:ring-red-500' : ''}`}
-                      autoComplete="email"
-                    />
-                    {errors.email && <p className="mt-1 text-sm text-red-500">{errors.email}</p>}
-                  </div>
-                </div>
-                <button type="button" onClick={goBack} className="btn-secondary w-full">Back</button>
-                <button type="submit" disabled={loading} className="btn-primary w-full">
-                  Continue
+              )}
+
+              <button type="submit" disabled={loading} className="btn-primary w-full py-3 disabled:opacity-50">
+                {loading ? 'Sending OTP...' : 'Send OTP'}
+              </button>
+
+              <p className="text-center text-sm text-gray-600">
+                Already have an account?{' '}
+                <Link to="/login" className="text-primary font-semibold hover:underline">Sign In</Link>
+              </p>
+            </form>
+          )}
+
+          {step === 'otp' && (
+            <form onSubmit={handleVerifyOtp} className="space-y-5" noValidate>
+              <div className="bg-primary/5 border border-primary/10 text-gray-700 px-4 py-3 rounded-lg text-sm">
+                We sent a 6 digit code to <strong>+91 {cleanPhone}</strong>.
+                {devCode && <p className="mt-1 font-mono">Development code: {devCode}</p>}
+              </div>
+
+              <div>
+                <label htmlFor="otp" className="block text-sm font-medium text-gray-700 mb-1">Enter OTP</label>
+                <input
+                  id="otp"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  autoComplete="one-time-code"
+                  value={otp}
+                  onChange={(e) => {
+                    setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))
+                    if (errors.otp) setErrors((prev) => ({ ...prev, otp: '' }))
+                  }}
+                  placeholder="••••••"
+                  className={`input-field text-center text-2xl tracking-[0.5em] font-mono ${errors.otp ? 'border-red-500 focus:ring-red-500' : ''}`}
+                  disabled={loading}
+                />
+                {errors.otp && <p className="mt-1 text-sm text-red-500 flex items-center gap-1"><AlertCircle className="w-4 h-4" />{errors.otp}</p>}
+              </div>
+
+              <button type="submit" disabled={loading} className="btn-primary w-full py-3 disabled:opacity-50">
+                {loading ? 'Creating Account...' : 'Verify OTP & Create Account'}
+              </button>
+
+              <div className="flex items-center justify-between text-sm">
+                <button
+                  type="button"
+                  onClick={changeDetails}
+                  disabled={loading}
+                  className="text-gray-600 hover:text-gray-900 font-medium flex items-center gap-1"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  Change details
                 </button>
-              </>
-            )}
-            {step === 2 && (
-              <>
-                <div>
-                  <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-1">Password</label>
-                  <div className="relative">
-                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-                    <input
-                      id="password"
-                      type={showPassword ? 'text' : 'password'}
-                      value={formData.password}
-                      onChange={(e) => setFormData(prev => ({ ...prev, password: e.target.value }))}
-                      className={`input-field pl-10 pr-10 ${errors.password ? 'border-red-500 focus:ring-red-500' : ''}`}
-                      placeholder="Enter password"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    >
-                      {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                    </button>
-                    {errors.password && <p className="mt-1 text-sm text-red-500">{errors.password}</p>}
-                  </div>
-                </div>
-                <div>
-                  <label htmlFor="confirmPassword" className="block text-sm font-medium text-gray-700 mb-1">Confirm Password</label>
-                  <div className="relative">
-                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-                    <input
-                      id="confirmPassword"
-                      type={showConfirmPassword ? 'text' : 'password'}
-                      value={formData.confirmPassword}
-                      onChange={(e) => setFormData(prev => ({ ...prev, confirmPassword: e.target.value }))}
-                      className={`input-field pl-10 pr-10 ${errors.confirmPassword ? 'border-red-500 focus:ring-red-500' : ''}`}
-                      placeholder="Confirm password"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                      aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
-                    >
-                      {showConfirmPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                    </button>
-                    {errors.confirmPassword && <p className="mt-1 text-sm text-red-500">{errors.confirmPassword}</p>}
-                  </div>
-                </div>
-                <button type="button" onClick={goBack} className="btn-secondary w-full">Back</button>
-                <button type="submit" disabled={loading} className="btn-primary w-full">
-                  {loading ? 'Creating Account...' : 'Create Account'}
+                <button
+                  type="button"
+                  onClick={handleSendOtp}
+                  disabled={loading || cooldown > 0}
+                  className="text-primary font-medium hover:underline disabled:text-gray-400 disabled:no-underline"
+                >
+                  {cooldown > 0 ? `Resend OTP in ${cooldown}s` : 'Resend OTP'}
                 </button>
-              </>
-            )}
-          </form>
+              </div>
+            </form>
+          )}
         </div>
       </div>
     </div>

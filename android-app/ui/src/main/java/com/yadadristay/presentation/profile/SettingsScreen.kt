@@ -1,5 +1,7 @@
 package com.yadadristay.presentation.profile
 
+import com.yadadristay.ui.theme.Brand
+import androidx.compose.ui.graphics.Color
 import com.yadadristay.presentation.components.Str
 
 import androidx.compose.foundation.background
@@ -73,12 +75,6 @@ fun SettingsScreen(
                             title = str(LocalContext.current, Str.edit_profile),
                             subtitle = str(LocalContext.current, Str.update_personal_info),
                             onClick = { onNavigate(NavigationRoute.EditProfile) }
-                        ),
-                        SettingsItem(
-                            icon = Icons.Filled.Lock,
-                            title = str(LocalContext.current, Str.change_password),
-                            subtitle = str(LocalContext.current, Str.update_password),
-                            onClick = { onNavigate(NavigationRoute.ChangePassword) }
                         )
                     )
                 )
@@ -155,19 +151,22 @@ fun SettingsSection(
     items: List<SettingsItem>,
     modifier: Modifier = Modifier.fillMaxWidth()
 ) {
+    // Grouped white card with a hairline border and a small muted section title.
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = title,
-            fontSize = 14.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)
+            color = Brand.TextSecondary,
+            modifier = Modifier.padding(horizontal = 4.dp)
         )
 
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            shape = RoundedCornerShape(Brand.RadiusCard),
+            colors = CardDefaults.cardColors(containerColor = Brand.Surface),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Divider),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 items.forEachIndexed { index, item ->
@@ -202,33 +201,49 @@ fun SettingsItemRow(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface, shape)
+            .background(Brand.Surface, shape)
             .clickable(onClick = item.onClick),
         contentAlignment = Alignment.Center
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(14.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = item.icon,
-                    contentDescription = null,
-                    tint = if (item.isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(24.dp).padding(end = 16.dp)
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .background(
+                            if (item.isDestructive) Color(0xFFFEE2E2) else Brand.PrimaryTint,
+                            RoundedCornerShape(10.dp)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = item.icon,
+                        contentDescription = null,
+                        tint = if (item.isDestructive) Brand.Destructive else Brand.Primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Column(
+                    modifier = Modifier.padding(start = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     Text(
                         text = item.title,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = if (item.isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (item.isDestructive) Brand.Destructive else Brand.TextPrimary
                     )
                     Text(
                         text = item.subtitle,
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        fontSize = 12.sp,
+                        color = Brand.TextSecondary
                     )
                 }
             }
@@ -239,7 +254,7 @@ fun SettingsItemRow(
                 Icon(
                     imageVector = Icons.Filled.ChevronRight,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = Brand.TextSecondary
                 )
             }
         }

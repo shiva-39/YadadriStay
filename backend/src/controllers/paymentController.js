@@ -17,13 +17,6 @@ const { NotFoundError, ForbiddenError, BadRequestError, ConflictError, ServiceUn
  * Submit payment evidence
  */
 const submitPayment = async (req, res) => {
-  // DEBUG: Log request info
-  console.log('DEBUG submitPayment:');
-  console.log('  req.file:', req.file ? 'EXISTS' : 'undefined');
-  console.log('  req.files:', req.files ? 'EXISTS' : 'undefined');
-  console.log('  req.body:', Object.keys(req.body));
-  console.log('  Content-Type:', req.headers['content-type']);
-
   const customer = req.user;
   const { bookingId, upi, transactionId } = req.body;
 
@@ -73,6 +66,23 @@ const submitPayment = async (req, res) => {
     throw new BadRequestError('Failed to process uploaded file');
   }
 
+  // Payee UPI ID: platform setting first, then the submitted value, then the platform default.
+  const isPlaceholderVpa = (value) => !value || /^yourbusiness@upi$/i.test(String(value).trim());
+  let payeeVpa = parsedUpi.vpa;
+  if (isPlaceholderVpa(payeeVpa)) {
+    const upiSettings = await require('../models/AdminSettings').getSection('upi');
+    payeeVpa = isPlaceholderVpa(upiSettings.vpa) ? '' : upiSettings.vpa;
+  }
+  if (!payeeVpa) {
+    const lodge = await require('../models/Lodge').findById(booking.lodge);
+    const owner = lodge ? await require('../models/LodgeOwner').findById(lodge.owner).select('upiId') : null;
+    payeeVpa = (owner && owner.upiId ? owner.upiId : '').trim();
+  }
+  if (!payeeVpa) {
+    const envVpa = (process.env.UPI_VPA || '').trim();
+    payeeVpa = isPlaceholderVpa(envVpa) ? 'yadadristay@upi' : envVpa;
+  }
+
   // Check if there's an existing payment in awaiting_payment status
   let payment;
   if (booking.payment) {
@@ -89,7 +99,7 @@ const submitPayment = async (req, res) => {
         storageType: useCloudinary ? 'cloudinary' : 'local',
       };
       payment.upi = {
-        vpa: parsedUpi.vpa || (await require('../models/AdminSettings').getSection('upi')).vpa,
+        vpa: payeeVpa,
         transactionRef: transactionRef,
         transactionDate: parsedUpi.transactionDate ? new Date(parsedUpi.transactionDate) : new Date(),
         payerName: parsedUpi.payerName,
@@ -109,7 +119,7 @@ const submitPayment = async (req, res) => {
       lodge: booking.lodge,
       amount: booking.pricing.advanceAmount,
       upi: {
-        vpa: parsedUpi.vpa || (await require('../models/AdminSettings').getSection('upi')).vpa,
+        vpa: payeeVpa,
         transactionRef: transactionRef,
         transactionDate: parsedUpi.transactionDate ? new Date(parsedUpi.transactionDate) : new Date(),
         payerName: parsedUpi.payerName,
@@ -146,6 +156,13 @@ const submitPayment = async (req, res) => {
     }
   );
 
+  // Booking, lodge and room details for a clear notification message
+  const lodge = await require('../models/Lodge').findById(booking.lodge).select('name owner');
+  const roomCategory = await require('../models/RoomCategory').findById(booking.roomCategory).select('name');
+  const customerName = customer.fullName || 'A customer';
+  const lodgeName = lodge ? lodge.name : 'the lodge';
+  const roomName = roomCategory ? roomCategory.name : 'a room';
+
   // Notify admins
   const admins = await require('../models/User').find({ role: 'super_admin', isActive: true });
   for (const admin of admins) {
@@ -153,7 +170,7 @@ const submitPayment = async (req, res) => {
       user: admin._id,
       type: 'payment_pending',
       title: 'New Payment Submitted',
-      message: `Payment ${payment.paymentId} for booking ${booking.bookingId} requires verification.`,
+      message: `Payment ${payment.paymentId} for booking ${booking.bookingId} (${customerName}, ${roomName} at ${lodgeName}) requires verification.`,
       relatedEntity: { entityType: 'payment', entityId: payment._id },
       actionUrl: `/admin/payments/${payment._id}`,
       actionText: 'Verify',
@@ -162,14 +179,15 @@ const submitPayment = async (req, res) => {
   }
 
   // Notify lodge owner
-  const lodge = await require('../models/Lodge').findById(booking.lodge);
   if (lodge) {
     await Notification.createNotification({
       user: lodge.owner,
       type: 'payment_received',
       title: 'Payment Submitted',
-      message: `Customer submitted payment for booking ${booking.bookingId}. Awaiting verification.`,
+      message: `${customerName} submitted payment for booking ${booking.bookingId} (${roomName}). Awaiting verification.`,
       relatedEntity: { entityType: 'payment', entityId: payment._id },
+      actionUrl: '/bookings',
+      actionText: 'View Bookings',
       priority: 'normal',
     });
   }
@@ -352,14 +370,26 @@ const verifyPayment = async (req, res) => {
   }
 
   // Notify customer
+  const booking = await Booking.findById(payment.booking)
+    .populate('lodge', 'name')
+    .populate('roomCategory', 'name')
+    .populate('customer', 'fullName')
+    .select('bookingId lodge roomCategory customer');
+  const bookingCode = (booking && booking.bookingId) || String(payment.booking);
+  const roomName = booking && booking.roomCategory ? booking.roomCategory.name : '';
+  const lodgeName = booking && booking.lodge ? booking.lodge.name : '';
+  const customerName = booking && booking.customer ? booking.customer.fullName : '';
+  const stayLabel = [lodgeName, roomName].filter(Boolean).join(' - ');
   await Notification.createNotification({
     user: payment.customer,
     type: action === 'approve' ? 'payment_verified' : 'payment_rejected',
     title: action === 'approve' ? 'Payment Verified' : 'Payment Rejected',
     message: action === 'approve'
-      ? `Your payment for booking ${payment.booking.bookingId} has been verified. Your booking is now confirmed!`
-      : `Your payment for booking ${payment.booking.bookingId} was rejected. Reason: ${rejectionReason}`,
+      ? `Your payment for booking ${bookingCode}${stayLabel ? ` (${stayLabel})` : ''} has been verified. Your booking is now confirmed!`
+      : `Your payment for booking ${bookingCode} was rejected. Reason: ${rejectionReason}`,
     relatedEntity: { entityType: 'payment', entityId: payment._id },
+    actionUrl: `/bookings`,
+    actionText: 'View Booking',
     priority: 'high',
   });
 
@@ -370,8 +400,10 @@ const verifyPayment = async (req, res) => {
       user: lodge.owner,
       type: action === 'approve' ? 'payment_verified' : 'payment_rejected',
       title: action === 'approve' ? 'Payment Verified' : 'Payment Rejected',
-      message: `Payment for booking ${payment.booking.bookingId} has been ${action === 'approve' ? 'verified' : 'rejected'}.`,
+      message: `Payment for booking ${bookingCode}${stayLabel ? ` (${stayLabel})` : ''}${customerName ? ` by ${customerName}` : ''} has been ${action === 'approve' ? 'verified' : 'rejected'}.`,
       relatedEntity: { entityType: 'payment', entityId: payment._id },
+      actionUrl: '/bookings',
+      actionText: 'View Bookings',
       priority: 'normal',
     });
   }
@@ -469,15 +501,23 @@ const getPaymentOptions = async (req, res) => {
   // Get UPI settings
   const upiSettings = (await require('../models/AdminSettings').getSection('upi')) || {};
 
-  // Fall back to the lodge owner's UPI ID when the platform UPI ID is not set,
-  // so the customer always gets a payable QR code.
+  // Fall back to the lodge owner's UPI ID when the platform UPI ID is not set
+  // (or still holds the placeholder from the example env), so the customer always
+  // gets a payable UPI ID.
+  const isPlaceholderVpa = (value) => /^yourbusiness@upi$/i.test(String(value || '').trim());
   let vpa = (upiSettings.vpa || '').trim();
+  if (isPlaceholderVpa(vpa)) vpa = '';
   if (!vpa) {
-    const lodge = await require('../models/Lodge')
-      .findById(booking.lodge)
-      .populate('owner', 'upiId');
-    vpa = (lodge && lodge.owner && lodge.owner.upiId ? lodge.owner.upiId : '').trim();
+    const lodge = await require('../models/Lodge').findById(booking.lodge);
+    // Read the discriminator document directly: populate on User does not select owner-only fields.
+    const owner = lodge ? await require('../models/LodgeOwner').findById(lodge.owner).select('upiId') : null;
+    vpa = (owner && owner.upiId ? owner.upiId : '').trim();
   }
+  if (!vpa) {
+    const envVpa = (process.env.UPI_VPA || '').trim();
+    vpa = isPlaceholderVpa(envVpa) ? '' : envVpa;
+  }
+  if (!vpa) vpa = 'yadadristay@upi';
 
   res.json({
     success: true,
@@ -533,6 +573,9 @@ const createGatewayOrder = async (req, res) => {
   }
   if (booking.status !== 'pending_payment') {
     throw new BadRequestError('Booking is no longer pending payment');
+  }
+  if (booking.expiresAt && new Date(booking.expiresAt).getTime() <= Date.now()) {
+    throw new BadRequestError('This booking has expired because the advance payment was not completed within 10 minutes. Please book again.');
   }
 
   const advanceAmount = booking.pricing?.advanceAmount || 0;

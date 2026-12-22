@@ -119,6 +119,7 @@ const paymentSchema = new mongoose.Schema(
         'rejected',
         'refund_pending',
         'refunded',
+        'expired',
       ],
       default: 'awaiting_payment',
       index: true,
@@ -285,6 +286,59 @@ paymentSchema.methods.markPaidByGateway = async function (gatewayPaymentId, gate
   };
   this.upi.transactionRef = gatewayPaymentId;
   this.upi.transactionDate = new Date();
+
+  const Booking = mongoose.model('Booking');
+  const RoomInventory = mongoose.model('RoomInventory');
+  const booking = await Booking.findById(this.booking).populate('roomCategory');
+
+  // The hold may have expired (or been cancelled) just before the money landed.
+  // Take the rooms again; if they are gone, flag the payment for a refund.
+  if (booking && ['expired', 'cancelled'].includes(booking.status)) {
+    let reacquired = false;
+    if (booking.roomCategory) {
+      try {
+        await RoomInventory.reserveRoomsUnified(
+          booking.lodge,
+          booking.roomCategory._id,
+          booking.checkInDate,
+          booking.checkOutDate,
+          booking.rooms,
+          booking._id,
+          2
+        );
+        await RoomInventory.confirmReservationUnified(
+          booking.lodge,
+          booking.roomCategory._id,
+          booking.checkInDate,
+          booking.checkOutDate,
+          booking.rooms,
+          booking._id,
+          'online'
+        );
+        reacquired = true;
+      } catch (error) {
+        reacquired = false;
+      }
+    }
+
+    if (!reacquired) {
+      this.status = 'refund_pending';
+      this.verification = {
+        verifiedAt: new Date(),
+        verifiedBy: null,
+        verificationNotes: 'Payment arrived after the booking expired and the rooms were released. Refund needed.',
+        rejectionReason: null,
+      };
+      this.refund = {
+        requestedAt: new Date(),
+        reason: 'Booking expired before the payment finished',
+        amount: this.amount,
+        status: 'pending',
+      };
+      return this.save();
+    }
+  }
+
   this.status = 'verified';
   this.verification = {
     verifiedAt: new Date(),
@@ -293,12 +347,11 @@ paymentSchema.methods.markPaidByGateway = async function (gatewayPaymentId, gate
     rejectionReason: null,
   };
 
-  const Booking = mongoose.model('Booking');
-  await Booking.findByIdAndUpdate(this.booking, { status: 'confirmed' });
+  await Booking.findByIdAndUpdate(this.booking, { status: 'confirmed', confirmedAt: new Date() });
 
-  const RoomInventory = mongoose.model('RoomInventory');
-  const booking = await Booking.findById(this.booking).populate('roomCategory');
-  if (booking && booking.roomCategory) {
+  // Normal path: move the held rooms to booked rooms. If rooms were just
+  // reacquired above they are already confirmed, so this is a harmless no-op.
+  if (booking && booking.roomCategory && !['expired', 'cancelled'].includes(booking.status)) {
     await RoomInventory.confirmReservationUnified(
       booking.lodge,
       booking.roomCategory._id,

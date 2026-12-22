@@ -13,11 +13,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.yadadristay.presentation.components.rememberSyncTick
 import com.yadadristay.presentation.components.EmptyState
 import com.yadadristay.presentation.components.ErrorState
 import com.yadadristay.presentation.components.LodgeCard
@@ -31,6 +33,11 @@ fun FavoritesScreen(
     onNavigate: (NavigationRoute) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val syncTick = rememberSyncTick()
+
+    LaunchedEffect(syncTick) {
+        if (syncTick > 0) viewModel.loadFavorites()
+    }
 
     LoadingOverlay(isLoading = uiState.isLoading && uiState.lodges.isEmpty()) {
         LazyColumn(

@@ -448,13 +448,13 @@ class BookingRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun cancelBooking(bookingId: String, reason: String): Result<BookingDetail> {
+    override suspend fun cancelBooking(bookingId: String, reason: String): Result<Unit> {
         return try {
             val response = apiClient.apiService.cancelBooking(authHeader, bookingId, CancelBookingRequest(reason))
             if (response.isSuccessful && response.body()?.success == true) {
-                val booking = response.body()!!.data?.booking
-                    ?: return Result.error(Exception("Booking not found"))
-                Result.success(BookingDetail.fromApi(booking))
+                // The cancel response is not populated like the detail response, so
+                // it is not parsed as a booking. The caller reloads the list after this.
+                Result.success(Unit)
             } else {
                 Result.error(Exception(readErrorMessage(response)))
             }

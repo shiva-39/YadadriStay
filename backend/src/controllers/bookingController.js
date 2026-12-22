@@ -123,14 +123,44 @@ const createBooking = async (req, res) => {
   });
 
   // Notify lodge owner
+  const customerName = customer.fullName || 'A customer';
   await Notification.createNotification({
     user: lodge.owner,
     type: 'booking_confirmed',
     title: 'New Booking Received',
-    message: `New booking ${booking.bookingId} received for ${roomCategory.name}. Payment pending verification.`,
+    message: `New booking ${booking.bookingId}: ${customerName} booked ${roomCategory.name} at ${lodge.name}. Payment pending verification.`,
     relatedEntity: { entityType: 'booking', entityId: booking._id },
-    priority: 'normal',
+    actionUrl: '/bookings',
+    actionText: 'View Bookings',
+    priority: 'high',
+    metadata: {
+      bookingId: booking.bookingId,
+      customerName,
+      lodgeName: lodge.name,
+      roomName: roomCategory.name,
+    },
   });
+
+  // Notify admins
+  const admins = await require('../models/User').find({ role: 'super_admin', isActive: true }).select('_id');
+  for (const admin of admins) {
+    await Notification.createNotification({
+      user: admin._id,
+      type: 'booking_confirmed',
+      title: 'New Booking Received',
+      message: `New booking ${booking.bookingId}: ${customerName} booked ${roomCategory.name} at ${lodge.name}. Payment pending verification.`,
+      relatedEntity: { entityType: 'booking', entityId: booking._id },
+      actionUrl: '/payment-verification',
+      actionText: 'View Payments',
+      priority: 'normal',
+      metadata: {
+        bookingId: booking.bookingId,
+        customerName,
+        lodgeName: lodge.name,
+        roomName: roomCategory.name,
+      },
+    });
+  }
 
   // Log activity
   await ActivityLog.logBooking(customer, booking, 'create', { ip: req.ip });
@@ -145,6 +175,9 @@ const createBooking = async (req, res) => {
         status: booking.status,
         checkInDate: booking.checkInDate,
         checkOutDate: booking.checkOutDate,
+        nights: booking.nights,
+        guests: booking.guests,
+        rooms: booking.rooms,
         pricing: booking.pricing,
         expiresAt: booking.expiresAt,
       },
@@ -706,6 +739,9 @@ const rebookBooking = async (req, res) => {
         status: newBooking.status,
         checkInDate: newBooking.checkInDate,
         checkOutDate: newBooking.checkOutDate,
+        nights: newBooking.nights,
+        guests: newBooking.guests,
+        rooms: newBooking.rooms,
         pricing: newBooking.pricing,
         expiresAt: newBooking.expiresAt,
       },

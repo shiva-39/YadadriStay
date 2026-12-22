@@ -1,6 +1,10 @@
 import axios from 'axios'
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || '/api'
+const API_BASE_URL =
+  import.meta.env.VITE_API_URL ||
+  (import.meta.env.PROD
+    ? 'https://yadadri-stay-backend.onrender.com/api'
+    : '/api')
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -51,8 +55,8 @@ api.interceptors.response.use(
 )
 
 export const authAPI = {
-  login: (data) => api.post('/auth/login', data),
-  register: (data) => api.post('/auth/register', data),
+  requestOtp: (data) => api.post('/auth/otp/request', data),
+  verifyOtp: (data) => api.post('/auth/otp/verify', data),
   logout: () => api.post('/auth/logout'),
   updateProfile: (data) => api.patch('/users/profile', data),
   getProfile: () => api.get('/auth/me'),
@@ -63,7 +67,8 @@ export const lodgesAPI = {
   getFeatured: () => api.get('/lodges/featured'),
   getNearby: (params) => api.get('/lodges/nearby', { params }),
   getById: (id, params) => api.get(`/lodges/${id}`, { params }),
-  getRooms: (lodgeId) => api.get(`/lodges/${lodgeId}/rooms`),
+  getRooms: (lodgeId, params) => api.get(`/lodges/${lodgeId}/rooms`, { params }),
+  checkAvailability: (lodgeId, params) => api.get(`/lodges/${lodgeId}/availability`, { params }),
 }
 
 export const inventoryAPI = {
@@ -80,9 +85,11 @@ export const bookingsAPI = {
 }
 
 export const paymentsAPI = {
-  create: (data) => api.post('/payments', data),
+  create: (data) => api.post('/payments', data, { headers: { 'Content-Type': 'multipart/form-data' } }),
   getById: (id) => api.get(`/payments/${id}`),
-  getMyPayments: () => api.get('/payments'),
+  getMyPayments: (params) => api.get('/payments', { params }),
+  getByBooking: (bookingId) => api.get(`/payments/booking/${bookingId}`),
+  getOptions: (bookingId) => api.get(`/payments/booking/${bookingId}/options`),
   verify: (paymentId, data) => api.post(`/payments/${paymentId}/verify`, data),
 }
 
@@ -103,14 +110,15 @@ export const uploadAPI = {
 }
 
 export const transportAPI = {
-  create: (data) => api.post('/transport/request', data),
+  create: (data) => api.post('/transport', data),
   getMyRequests: () => api.get('/transport'),
+  cancel: (id) => api.put(`/transport/${id}/cancel`),
 }
 
 export const notificationsAPI = {
   getAll: (params) => api.get('/notifications', { params }),
-  markRead: (id) => api.patch(`/notifications/${id}/read`),
-  markAllRead: () => api.patch('/notifications/read-all'),
+  markRead: (id) => api.put(`/notifications/${id}/read`),
+  markAllRead: () => api.put('/notifications/read-all'),
 }
 
 export const settingsAPI = {

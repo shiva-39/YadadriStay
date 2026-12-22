@@ -3,28 +3,28 @@ package com.yadadristay.presentation.reviews
 import com.yadadristay.presentation.components.Str
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -38,11 +38,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.foundation.layout.width
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yadadristay.presentation.components.str
@@ -50,14 +47,15 @@ import com.yadadristay.presentation.components.*
 import com.yadadristay.presentation.navigation.NavigationRoute
 import com.yadadristay.presentation.reviews.BookingForReviewUiModel
 import com.yadadristay.presentation.reviews.WriteReviewViewModel
+import com.yadadristay.ui.theme.Brand
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddAPhoto
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Hotel
 import androidx.compose.material.icons.filled.Note
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
-import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
@@ -78,54 +76,59 @@ fun WriteReviewScreen(
     }
 
     LoadingOverlay(isLoading = uiState.isLoading && uiState.booking == null) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(0.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
-        ) {
-            item {
-                TopAppBar(
-                    modifier = Modifier.fillMaxWidth(),
-                    navigationIcon = {
-                        com.yadadristay.presentation.components.BackButton()
-                    },
-                    title = {
-                        Text(
-                            text = str(LocalContext.current, Str.write_review),
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        titleContentColor = MaterialTheme.colorScheme.onSurface
+        Column(modifier = Modifier.fillMaxSize()) {
+            TopAppBar(
+                modifier = Modifier.fillMaxWidth(),
+                navigationIcon = { BackButton() },
+                title = {
+                    Text(
+                        text = str(LocalContext.current, Str.write_review),
+                        fontWeight = FontWeight.Bold,
+                        color = Brand.TextPrimary
                     )
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Brand.Surface,
+                    titleContentColor = Brand.TextPrimary
                 )
-            }
+            )
 
-            if (uiState.booking != null) {
-                item {
-                    WriteReviewContent(
-                        booking = uiState.booking!!,
-                        overallRating = uiState.overallRating,
-                        categoryRatings = uiState.categoryRatings,
-                        reviewText = uiState.reviewText,
-                        images = uiState.images,
-                        onOverallRatingChange = { viewModel.setOverallRating(it) },
-                        onCategoryRatingChange = { category, rating -> viewModel.setCategoryRating(category, rating) },
-                        onReviewTextChange = { viewModel.setReviewText(it) },
-                        onAddImageClick = { viewModel.addImage() },
-                        onRemoveImageClick = { viewModel.removeImage(it) },
-                        onSubmitClick = { viewModel.submitReview() },
-                        isSubmitting = uiState.isSubmitting
-                    )
+            val booking = uiState.booking
+            if (booking != null) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentPadding = PaddingValues(bottom = 32.dp)
+                ) {
+                    item {
+                        WriteReviewContent(
+                            booking = booking,
+                            overallRating = uiState.overallRating,
+                            categoryRatings = uiState.categoryRatings,
+                            reviewText = uiState.reviewText,
+                            images = uiState.images,
+                            onOverallRatingChange = { viewModel.setOverallRating(it) },
+                            onCategoryRatingChange = { category, rating -> viewModel.setCategoryRating(category, rating) },
+                            onReviewTextChange = { viewModel.setReviewText(it) },
+                            onAddImageClick = { viewModel.addImage() },
+                            onRemoveImageClick = { viewModel.removeImage(it) },
+                            onSubmitClick = { viewModel.submitReview() },
+                            isSubmitting = uiState.isSubmitting
+                        )
+                    }
                 }
             } else if (!uiState.isLoading) {
-                item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.TopCenter
+                ) {
                     ErrorState(
                         message = uiState.errorMessage ?: str(LocalContext.current, Str.failed_to_load_booking_for_review),
                         onRetry = { viewModel.loadBooking(bookingId) },
-                        modifier = Modifier.fillMaxSize().padding(top = 100.dp)
+                        modifier = Modifier.padding(top = 80.dp)
                     )
                 }
             }
@@ -150,25 +153,25 @@ fun WriteReviewContent(
     modifier: Modifier = Modifier.fillMaxWidth()
 ) {
     var reviewTextInput by remember { mutableStateOf(reviewText) }
+    val context = LocalContext.current
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(bottom = 100.dp)
+            .padding(bottom = 24.dp)
     ) {
-        // Booking Info Header
         BookingInfoCard(booking = booking)
 
-        // Overall Rating
         Column(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            // Overall rating
             Text(
-                text = str(LocalContext.current, Str.how_was_your_stay),
+                text = str(context, Str.how_was_your_stay),
                 fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
+                fontWeight = FontWeight.ExtraBold,
+                color = Brand.TextPrimary
             )
 
             LargeRatingBar(
@@ -176,12 +179,12 @@ fun WriteReviewContent(
                 onRatingChange = onOverallRatingChange
             )
 
-            // Category Ratings
+            // Category ratings
             Text(
-                text = str(LocalContext.current, Str.rate_categories),
+                text = str(context, Str.rate_categories),
                 fontSize = 16.sp,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface
+                fontWeight = FontWeight.Bold,
+                color = Brand.TextPrimary
             )
 
             CategoryRatingsInput(
@@ -189,19 +192,19 @@ fun WriteReviewContent(
                 onRatingChange = onCategoryRatingChange
             )
 
-            // Review Text
+            // Review text
             Text(
-                text = str(LocalContext.current, Str.write_your_review),
+                text = str(context, Str.write_your_review),
                 fontSize = 16.sp,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface
+                fontWeight = FontWeight.Bold,
+                color = Brand.TextPrimary
             )
 
             YadadriTextField(
                 label = "Your review",
                 value = reviewTextInput,
                 onValueChange = { reviewTextInput = it; onReviewTextChange(it) },
-                placeholder = str(LocalContext.current, Str.share_experience),
+                placeholder = str(context, Str.share_experience),
                 leadingIcon = Icons.Filled.Note,
                 singleLine = false,
                 modifier = Modifier.fillMaxWidth()
@@ -209,10 +212,10 @@ fun WriteReviewContent(
 
             // Photos
             Text(
-                text = str(LocalContext.current, Str.add_photos),
+                text = str(context, Str.add_photos),
                 fontSize = 16.sp,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface
+                fontWeight = FontWeight.Bold,
+                color = Brand.TextPrimary
             )
 
             PhotoPicker(
@@ -221,17 +224,15 @@ fun WriteReviewContent(
                 onRemoveClick = onRemoveImageClick
             )
 
-            // Submit Button
+            // Submit
             YadadriButton(
-                text = str(LocalContext.current, Str.submit_review),
+                text = str(context, Str.submit_review),
                 onClick = onSubmitClick,
                 isLoading = isSubmitting,
                 enabled = overallRating > 0 && reviewTextInput.isNotBlank(),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 24.dp)
-                    .padding(bottom = 16.dp)
+                    .padding(top = 8.dp)
             )
         }
     }
@@ -244,43 +245,50 @@ fun BookingInfoCard(
 ) {
     Card(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        shape = RoundedCornerShape(Brand.RadiusCard),
+        colors = CardDefaults.cardColors(containerColor = Brand.Surface),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Divider),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(60.dp)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(8.dp)),
+                    .size(52.dp)
+                    .background(Brand.PrimaryTint, RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Text(text = "🏨", fontSize = 24.sp)
+                Icon(
+                    imageVector = Icons.Filled.Hotel,
+                    contentDescription = null,
+                    tint = Brand.Primary,
+                    modifier = Modifier.size(26.dp)
+                )
             }
 
-            androidx.compose.foundation.layout.Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(12.dp))
 
             Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Text(
                     text = booking.lodgeName,
-                    fontSize = 16.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = Brand.TextPrimary
                 )
                 Text(
                     text = "${booking.checkInDate} - ${booking.checkOutDate} · ${booking.roomType}",
                     fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = Brand.TextSecondary
                 )
                 Text(
                     text = booking.bookingReference,
                     fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = Brand.TextSecondary
                 )
             }
         }
@@ -295,19 +303,16 @@ fun LargeRatingBar(
 ) {
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         (1..5).forEach { star ->
             IconButton(onClick = { onRatingChange(star) }) {
                 Icon(
-                    imageVector = if (star <= rating)
-                        Icons.Filled.Star
-                    else
-                        Icons.Filled.StarBorder,
+                    imageVector = if (star <= rating) Icons.Filled.Star else Icons.Filled.StarBorder,
                     contentDescription = "$star stars",
-                    tint = if (star <= rating) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(40.dp)
+                    tint = if (star <= rating) Brand.Amber else Brand.TextSecondary.copy(alpha = 0.5f),
+                    modifier = Modifier.size(36.dp)
                 )
             }
         }
@@ -322,35 +327,47 @@ fun CategoryRatingsInput(
 ) {
     val categories = listOf("Cleanliness", "Service", "Location", "Value", "Amenities")
 
-    Column(
+    Card(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        shape = RoundedCornerShape(Brand.RadiusCard),
+        colors = CardDefaults.cardColors(containerColor = Brand.Surface),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Divider),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
-        categories.forEach { category ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = category,
-                    fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp)
+        ) {
+            categories.forEach { category ->
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    (1..5).forEach { star ->
-                        IconButton(onClick = { onRatingChange(category, star) }) {
-                            Icon(
-                                imageVector = if (star <= (ratings[category] ?: 0))
-                                    Icons.Filled.Star
-                                else
-                                    Icons.Filled.StarBorder,
-                                contentDescription = null,
-                                tint = if (star <= (ratings[category] ?: 0)) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(24.dp)
-                            )
+                    Text(
+                        text = category,
+                        fontSize = 14.sp,
+                        color = Brand.TextPrimary
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        (1..5).forEach { star ->
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clickable { onRatingChange(category, star) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (star <= (ratings[category] ?: 0))
+                                        Icons.Filled.Star else Icons.Filled.StarBorder,
+                                    contentDescription = null,
+                                    tint = if (star <= (ratings[category] ?: 0))
+                                        Brand.Amber else Brand.TextSecondary.copy(alpha = 0.5f),
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -381,31 +398,29 @@ fun PhotoPicker(
                 )
             }
 
-            // Add photo button
             if (images.size < 5) {
-                androidx.compose.material3.Button(
-                    onClick = onAddClick,
-                    modifier = Modifier.size(80.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest
-                    )
+                Box(
+                    modifier = Modifier
+                        .size(80.dp)
+                        .background(Brand.PrimaryTint, RoundedCornerShape(12.dp))
+                        .clickable(onClick = onAddClick),
+                    contentAlignment = Alignment.Center
                 ) {
                     Column(
-                        modifier = Modifier.fillMaxSize(),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.AddAPhoto,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = Brand.Primary,
                             modifier = Modifier.size(24.dp)
                         )
                         Text(
                             text = str(LocalContext.current, Str.add_photo),
                             fontSize = 10.sp,
-                            color = MaterialTheme.colorScheme.primary
+                            fontWeight = FontWeight.Medium,
+                            color = Brand.Primary
                         )
                     }
                 }
@@ -416,7 +431,7 @@ fun PhotoPicker(
             Text(
                 text = str(LocalContext.current, Str.no_photos_added),
                 fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = Brand.TextSecondary
             )
         }
     }
@@ -430,29 +445,34 @@ fun ImagePreview(
 ) {
     Box(
         modifier = modifier
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(8.dp)),
+            .background(Brand.InputFill, RoundedCornerShape(12.dp)),
         contentAlignment = Alignment.TopEnd
     ) {
-        // Image placeholder
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Gray.copy(alpha = 0.3f), RoundedCornerShape(8.dp)),
+            modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
         ) {
-            Text(text = "📷", fontSize = 24.sp)
+            Icon(
+                imageVector = Icons.Filled.PhotoCamera,
+                contentDescription = null,
+                tint = Brand.TextSecondary,
+                modifier = Modifier.size(26.dp)
+            )
         }
 
-        // Remove button
-        IconButton(onClick = onRemove) {
+        Box(
+            modifier = Modifier
+                .padding(4.dp)
+                .size(22.dp)
+                .background(Color(0xCC0F172A), CircleShape)
+                .clickable(onClick = onRemove),
+            contentAlignment = Alignment.Center
+        ) {
             Icon(
                 imageVector = Icons.Filled.Close,
                 contentDescription = "Remove",
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier
-                    .size(20.dp)
-                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
-                    .padding(4.dp)
+                tint = Color.White,
+                modifier = Modifier.size(14.dp)
             )
         }
     }

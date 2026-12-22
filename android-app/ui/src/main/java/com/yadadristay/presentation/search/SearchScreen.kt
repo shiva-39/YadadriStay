@@ -33,11 +33,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.yadadristay.presentation.components.rememberSyncTick
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -72,6 +74,11 @@ fun SearchScreen(
     onNavigate: (NavigationRoute) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val syncTick = rememberSyncTick()
+
+    LaunchedEffect(syncTick) {
+        if (syncTick > 0) viewModel.applyFilters()
+    }
 
     LoadingOverlay(isLoading = uiState.isLoading && uiState.lodges.isEmpty()) {
         LazyColumn(
@@ -129,22 +136,21 @@ fun SearchScreen(
                     )
                 }
             } else {
-                item {
-                    LazyColumn(
+                // Results live in the same list: a LazyColumn cannot be nested in a LazyColumn.
+                items(uiState.lodges) { lodge ->
+                    LodgeCard(
+                        lodge = lodge,
+                        onClick = { onNavigate(NavigationRoute.LodgeDetail(lodgeId = lodge.id)) },
+                        onFavoriteClick = { viewModel.toggleFavorite(lodge) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 100.dp)
-                    ) {
-                        items(uiState.lodges) { lodge ->
-                            LodgeCard(
-                                lodge = lodge,
-                                onClick = { onNavigate(NavigationRoute.LodgeDetail(lodgeId = lodge.id)) },
-                                onFavoriteClick = { viewModel.toggleFavorite(lodge) }
-                            )
-                        }
-                    }
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                    )
+                }
+                item {
+                    androidx.compose.foundation.layout.Spacer(
+                        modifier = Modifier.height(100.dp)
+                    )
                 }
             }
         }

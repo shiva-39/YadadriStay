@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
 import { CheckCircle, Calendar, MapPin, Heart, Loader2, CreditCard, Shield, Truck, Mail, Users } from 'lucide-react'
 import { bookingsAPI } from '../services/api'
+import { useRealtime } from '../services/sync'
 import { useAuth } from '../context/AuthContext'
 import toast from 'react-hot-toast'
 
@@ -18,11 +19,11 @@ export default function BookingConfirmation() {
     }
   }, [isAuthenticated, bookingId])
 
-  const loadBooking = async () => {
-    setLoading(true)
+  const loadBooking = async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true)
     try {
       const response = await bookingsAPI.getById(bookingId)
-      setBooking(response.data.data)
+      setBooking(response.data.data?.booking || response.data.data)
     } catch (error) {
       console.error('Failed to load booking:', error)
       toast.error('Failed to load booking')
@@ -30,6 +31,10 @@ export default function BookingConfirmation() {
       setLoading(false)
     }
   }
+
+  useRealtime(() => {
+    if (isAuthenticated && bookingId) loadBooking({ silent: true })
+  }, { entities: ['booking', 'payment'] })
 
   const formatDate = (dateStr) => {
     if (!dateStr) return ''
@@ -84,6 +89,12 @@ export default function BookingConfirmation() {
     })
   }
 
+  const dateNights = Math.round((new Date(booking.checkOutDate) - new Date(booking.checkInDate)) / 86400000)
+  const nights = Number.isFinite(dateNights) && dateNights > 0 ? dateNights : (booking.nights || 1)
+  const guestCount = typeof booking.guests === 'number'
+    ? booking.guests
+    : (booking.guests?.total ?? ((booking.guests?.adults || 0) + (booking.guests?.children || 0))) || 1
+
   const statusColors = {
     pending_payment: 'bg-yellow-100 text-yellow-800',
     pending_verification: 'bg-blue-100 text-blue-800',
@@ -111,8 +122,10 @@ export default function BookingConfirmation() {
           {/* Success Header */}
           <div className="bg-gradient-to-r from-green-500 to-emerald-600 text-white rounded-2xl p-8 mb-8 text-center">
             <CheckCircle className="w-16 h-16 mx-auto mb-4" />
-            <h1 className="text-3xl font-bold mb-2">Booking Confirmed!</h1>
-            <p className="text-green-100 text-lg">Your stay at {booking.lodge?.name || 'the lodge'} is booked</p>
+            <h1 className="text-3xl font-bold mb-2">
+              {booking.status === 'pending_payment' ? 'Booking Created! Pay Advance to Confirm' : 'Booking Details'}
+            </h1>
+            <p className="text-green-100 text-lg">Your booking at {booking.lodge?.name || 'the lodge'} is saved</p>
             <div className="mt-6 inline-flex items-center gap-4 bg-white/20 rounded-xl px-6 py-3">
               <span className="font-bold text-lg">{booking.bookingId || booking.bookingId || 'BK-' + bookingId}</span>
             </div>
@@ -137,7 +150,7 @@ export default function BookingConfirmation() {
                     </div>
                     <div className="text-center">
                       <p className="text-sm text-gray-500">Nights</p>
-                      <p className="font-semibold text-lg">{booking.nights || 1} Night{booking.nights > 1 ? 's' : ''}</p>
+                      <p className="font-semibold text-lg">{nights} Night{nights > 1 ? 's' : ''}</p>
                     </div>
                     <div>
                       <p className="text-sm text-gray-500">Check-out</p>
@@ -156,7 +169,7 @@ export default function BookingConfirmation() {
                     {statusLabels[booking.status] || booking.status}
                   </span>
                   <span className="px-3 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-700">
-                    {booking.guests} Guest{booking.guests > 1 ? 's' : ''} • {booking.rooms} Room{booking.rooms > 1 ? 's' : ''}
+                    {guestCount} Guest{guestCount > 1 ? 's' : ''} • {booking.rooms} Room{booking.rooms > 1 ? 's' : ''}
                   </span>
                 </div>
               </div>
@@ -184,7 +197,7 @@ export default function BookingConfirmation() {
                   </div>
                   <div>
                     <p className="text-sm text-gray-500">Guests</p>
-                    <p className="font-semibold">{booking.guests} Guest{booking.guests > 1 ? 's' : ''}</p>
+                    <p className="font-semibold">{guestCount} Guest{guestCount > 1 ? 's' : ''}</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-3 p-4 bg-gray-50 rounded-lg">
@@ -193,7 +206,7 @@ export default function BookingConfirmation() {
                   </div>
                   <div>
                     <p className="text-sm text-gray-500">Stay Duration</p>
-                    <p className="font-semibold">{booking.nights || 1} Night{booking.nights > 1 ? 's' : ''}</p>
+                    <p className="font-semibold">{nights} Night{nights > 1 ? 's' : ''}</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-3 p-4 bg-gray-50 rounded-lg">
@@ -216,7 +229,7 @@ export default function BookingConfirmation() {
               </h3>
               <div className="space-y-3">
                 <div className="flex justify-between">
-                  <span className="text-gray-600">Room Charges ({booking.nights || 1} night{booking.nights > 1 ? 's' : ''})</span>
+                  <span className="text-gray-600">Room Charges ({nights} night{nights > 1 ? 's' : ''})</span>
                   <span className="font-semibold">{formatCurrency(booking.pricing?.totalRoomCharges || booking.pricing?.totalAmount || 0)}</span>
                 </div>
                 <div className="flex justify-between">

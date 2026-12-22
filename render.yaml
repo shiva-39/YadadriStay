@@ -13,6 +13,8 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      - key: API_BASE_URL
+        value: https://yadadri-stay-backend.onrender.com/api
       - key: MONGODB_URI
         sync: false
       - key: JWT_SECRET
@@ -35,3 +37,15 @@ services:
         sync: false
       - key: SENT_OTP_TEMPLATE_ID
         sync: false
+      - key: ADMIN_DASHBOARD_URL
+        sync: false
+      - key: OWNER_DASHBOARD_URL
+        sync: false
+      - key: CUSTOMER_WEB_URL
+        sync: false
+      - key: RATE_LIMIT_MAX_REQUESTS
+        value: "300"
+      - key: AUTH_RATE_LIMIT_MAX_REQUESTS
+        value: "50"
+      - key: DISABLE_RATE_LIMIT
+        value: "false"

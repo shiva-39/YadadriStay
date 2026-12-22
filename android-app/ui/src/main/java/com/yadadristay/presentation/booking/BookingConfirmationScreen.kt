@@ -6,31 +6,28 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.yadadristay.presentation.components.rememberSyncTick
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -38,17 +35,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.PaddingValues
 import com.yadadristay.presentation.components.str
 import com.yadadristay.presentation.components.*
 import com.yadadristay.presentation.navigation.NavigationRoute
+import com.yadadristay.domain.model.BookingStatus
 import com.yadadristay.presentation.booking.BookingConfirmationViewModel
 import com.yadadristay.presentation.booking.BookingConfirmationUiModel
+import com.yadadristay.ui.theme.Brand
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
@@ -57,8 +55,8 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.ui.text.style.TextAlign
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
@@ -68,51 +66,58 @@ fun BookingConfirmationScreen(
     onNavigate: (NavigationRoute) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val syncTick = rememberSyncTick()
 
-    androidx.compose.runtime.LaunchedEffect(bookingId) {
+    androidx.compose.runtime.LaunchedEffect(bookingId, syncTick) {
         viewModel.loadBooking(bookingId)
     }
 
     LoadingOverlay(isLoading = uiState.isLoading && uiState.booking == null) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(0.dp),
-            contentPadding = PaddingValues(0.dp)
-        ) {
-            item {
-                TopAppBar(
-                    modifier = Modifier.fillMaxWidth(),
-                    title = {
-                        Text(
-                            text = str(LocalContext.current, Str.booking_confirmed_title),
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        titleContentColor = MaterialTheme.colorScheme.onSurface
-                    )
-                )
+        Column(modifier = Modifier.fillMaxSize()) {
+            val currentStatus = uiState.booking?.status
+            val screenTitle = when (currentStatus) {
+                BookingStatus.PENDING_VERIFICATION -> "Payment Submitted"
+                BookingStatus.PENDING_PAYMENT -> "Booking Created"
+                else -> str(LocalContext.current, Str.booking_confirmed_title)
             }
-
-            if (uiState.booking != null) {
-                item {
-                    BookingConfirmationContent(
-                        booking = uiState.booking!!,
-                        onViewDetailsClick = { onNavigate(NavigationRoute.BookingDetail(bookingId = bookingId)) },
-                        onGoHomeClick = { onNavigate(NavigationRoute.Home) },
-                        // Bounded height: the content owns a scrolling list of its own.
-                        modifier = Modifier.fillParentMaxHeight()
+            TopAppBar(
+                modifier = Modifier.fillMaxWidth(),
+                navigationIcon = { BackButton(tint = Brand.TextPrimary) },
+                title = {
+                    Text(
+                        text = screenTitle,
+                        fontWeight = FontWeight.Bold,
+                        color = Brand.TextPrimary
                     )
-                }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Brand.Surface,
+                    titleContentColor = Brand.TextPrimary
+                )
+            )
+
+            val booking = uiState.booking
+            if (booking != null) {
+                BookingConfirmationContent(
+                    booking = booking,
+                    onViewDetailsClick = { onNavigate(NavigationRoute.BookingDetail(bookingId = bookingId)) },
+                    onGoHomeClick = { onNavigate(NavigationRoute.Home) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                )
             } else if (!uiState.isLoading) {
-                item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.TopCenter
+                ) {
                     val errorMsg = uiState.errorMessage ?: str(LocalContext.current, Str.failed_to_load_booking_confirmation)
                     ErrorState(
                         message = errorMsg,
                         onRetry = { viewModel.loadBooking(bookingId) },
-                        modifier = Modifier.fillMaxSize().padding(top = 100.dp)
+                        modifier = Modifier.padding(top = 80.dp)
                     )
                 }
             }
@@ -127,108 +132,120 @@ fun BookingConfirmationContent(
     onGoHomeClick: () -> Unit,
     modifier: Modifier = Modifier.fillMaxWidth()
 ) {
+    val context = LocalContext.current
+    val pendingVerification = booking.status == BookingStatus.PENDING_VERIFICATION
+    val pendingPayment = booking.status == BookingStatus.PENDING_PAYMENT
+    val headerTitle = when {
+        pendingVerification -> "Payment Submitted for Verification"
+        pendingPayment -> "Booking Created"
+        else -> str(context, Str.booking_confirmed_title)
+    }
+    val headerMessage = when {
+        pendingVerification -> "The admin will verify your advance payment and confirm your booking. Save this reference."
+        pendingPayment -> "Pay the advance to confirm your booking. Save this reference."
+        else -> str(context, Str.booking_confirmed_message)
+    }
     LazyColumn(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(16.dp)
-            .padding(bottom = 100.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp)
+        modifier = modifier,
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Success Animation/Icon
+        // Success header
         item {
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                Box(
+                    modifier = Modifier
+                        .size(96.dp)
+                        .background(Brand.PrimaryTint, CircleShape),
+                    contentAlignment = Alignment.Center
                 ) {
-                    // Success icon with animation
-                    Box(
-                        modifier = Modifier
-                            .size(120.dp)
-                            .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(60.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Check,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(60.dp)
-                        )
-                    }
-
-                    Text(
-                        text = str(LocalContext.current, Str.booking_confirmed_title),
-                        fontSize = 28.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        textAlign = TextAlign.Center
-                    )
-
-                    Text(
-                        text = str(LocalContext.current, Str.booking_confirmed_message),
-                        fontSize = 16.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
+                    Icon(
+                        imageVector = Icons.Filled.Check,
+                        contentDescription = null,
+                        tint = Brand.Primary,
+                        modifier = Modifier.size(48.dp)
                     )
                 }
+
+                Text(
+                    text = headerTitle,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Brand.TextPrimary,
+                    textAlign = TextAlign.Center
+                )
+
+                Text(
+                    text = headerMessage,
+                    fontSize = 14.sp,
+                    lineHeight = 21.sp,
+                    color = Brand.TextSecondary,
+                    textAlign = TextAlign.Center
+                )
             }
         }
 
-        // Booking Reference
+        // Booking reference
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer
-                )
+                shape = RoundedCornerShape(Brand.RadiusCard),
+                colors = CardDefaults.cardColors(containerColor = Brand.PrimaryTint),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
                 Column(
-                    modifier = Modifier.padding(24.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = str(LocalContext.current, Str.booking_reference),
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
+                        text = str(context, Str.booking_reference),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Brand.TextSecondary
                     )
                     Text(
                         text = booking.bookingReference,
                         fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Brand.Primary,
                         fontFamily = FontFamily.Monospace
                     )
                     Text(
-                        text = str(LocalContext.current, Str.save_this_reference),
+                        text = str(context, Str.save_this_reference),
                         fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
+                        color = Brand.TextSecondary
                     )
                 }
             }
         }
 
-        // Booking Details
+        // Booking details
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                shape = RoundedCornerShape(Brand.RadiusCard),
+                colors = CardDefaults.cardColors(containerColor = Brand.Surface),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Divider),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Text(
-                        text = str(LocalContext.current, Str.booking_details),
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        text = str(context, Str.booking_details),
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Brand.TextPrimary
                     )
 
                     DetailRow(
@@ -243,24 +260,29 @@ fun BookingConfirmationContent(
                     )
                     DetailRow(
                         icon = Icons.Filled.CalendarMonth,
-                        label = str(LocalContext.current, Str.check_in),
-                        value = "${booking.checkInDate} · ${booking.checkInTime}"
+                        label = str(context, Str.check_in),
+                        value = "${booking.checkInDate}\n${booking.checkInTime}"
                     )
                     DetailRow(
                         icon = Icons.Filled.CalendarMonth,
-                        label = str(LocalContext.current, Str.check_out),
-                        value = "${booking.checkOutDate} · ${booking.checkOutTime}"
+                        label = str(context, Str.check_out),
+                        value = "${booking.checkOutDate}\n${booking.checkOutTime}"
                     )
                     DetailRow(
                         icon = Icons.Filled.Person,
-                        label = str(LocalContext.current, Str.guests),
+                        label = str(context, Str.guests),
                         value = "${booking.numberOfGuests} ${if (booking.numberOfGuests == 1) "Guest" else "Guests"} · ${booking.numberOfRooms} ${if (booking.numberOfRooms == 1) "Room" else "Rooms"}"
                     )
                     DetailRow(
                         icon = Icons.Filled.Payments,
-                        label = "Total amount",
-                        value = "₹${booking.amountPaid}",
-                        valueColor = MaterialTheme.colorScheme.primary
+                        label = if (pendingVerification) "Advance submitted" else if (pendingPayment) "Advance due" else "Advance paid",
+                        value = "₹${booking.advancePaid}",
+                        valueColor = Brand.Primary
+                    )
+                    DetailRow(
+                        icon = Icons.Filled.Receipt,
+                        label = "Total booking amount",
+                        value = "₹${booking.totalAmount}"
                     )
                     if (booking.confirmationEmail.isNotBlank()) {
                         DetailRow(
@@ -273,57 +295,59 @@ fun BookingConfirmationContent(
             }
         }
 
-        // Next Steps
+        // Next steps
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                shape = RoundedCornerShape(Brand.RadiusCard),
+                colors = CardDefaults.cardColors(containerColor = Brand.Surface),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Divider),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Text(
-                        text = str(LocalContext.current, Str.next_steps),
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        text = str(context, Str.next_steps),
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Brand.TextPrimary
                     )
 
                     NextStepItem(
                         step = 1,
-                        title = str(LocalContext.current, Str.receive_confirmation),
-                        description = str(LocalContext.current, Str.confirmation_email_sms)
+                        title = str(context, Str.receive_confirmation),
+                        description = str(context, Str.confirmation_email_sms)
                     )
                     NextStepItem(
                         step = 2,
-                        title = str(LocalContext.current, Str.check_in),
-                        description = str(LocalContext.current, Str.show_booking_reference)
+                        title = str(context, Str.check_in),
+                        description = str(context, Str.show_booking_reference)
                     )
                     NextStepItem(
                         step = 3,
-                        title = str(LocalContext.current, Str.enjoy_stay),
-                        description = str(LocalContext.current, Str.contact_host_if_needed)
+                        title = str(context, Str.enjoy_stay),
+                        description = str(context, Str.contact_host_if_needed)
                     )
                 }
             }
         }
 
-        // Action Buttons
+        // Actions
         item {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 YadadriButton(
-                    text = str(LocalContext.current, Str.view_booking_details),
+                    text = str(context, Str.view_booking_details),
                     onClick = onViewDetailsClick,
                     icon = Icons.Filled.Visibility,
                     modifier = Modifier.fillMaxWidth()
                 )
                 YadadriOutlinedButton(
-                    text = str(LocalContext.current, Str.go_to_home),
+                    text = str(context, Str.go_to_home),
                     onClick = onGoHomeClick,
                     icon = Icons.Filled.Home,
                     modifier = Modifier.fillMaxWidth()
@@ -338,7 +362,7 @@ fun DetailRow(
     icon: ImageVector,
     label: String,
     value: String,
-    valueColor: Color = MaterialTheme.colorScheme.onSurface,
+    valueColor: Color = Brand.TextPrimary,
     modifier: Modifier = Modifier.fillMaxWidth()
 ) {
     Row(
@@ -347,25 +371,30 @@ fun DetailRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f, fill = false)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp).padding(end = 12.dp)
+                tint = Brand.Primary,
+                modifier = Modifier.size(18.dp)
             )
+            Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = label,
-                fontSize = 14.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                fontSize = 13.sp,
+                color = Brand.TextSecondary
             )
         }
+        Spacer(modifier = Modifier.width(12.dp))
         Text(
             text = value,
             fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-            color = valueColor
+            fontWeight = FontWeight.Bold,
+            color = valueColor,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f, fill = false)
         )
     }
 }
@@ -384,31 +413,32 @@ fun NextStepItem(
         Box(
             modifier = Modifier
                 .size(28.dp)
-                .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(14.dp)),
+                .background(Brand.PrimaryTint, CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = "$step",
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimary
+                fontSize = 13.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = Brand.Primary
             )
         }
-        androidx.compose.foundation.layout.Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(12.dp))
         Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
                 text = title,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = Brand.TextPrimary
             )
             Text(
                 text = description,
                 fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                lineHeight = 19.sp,
+                color = Brand.TextSecondary
             )
         }
     }

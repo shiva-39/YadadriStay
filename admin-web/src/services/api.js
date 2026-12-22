@@ -1,7 +1,13 @@
 import axios from 'axios';
 
+const API_URL =
+  import.meta.env.VITE_API_URL ||
+  (import.meta.env.PROD
+    ? 'https://yadadri-stay-backend.onrender.com/api'
+    : 'http://localhost:5000/api');
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:5000/api',
+  baseURL: API_URL,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -33,15 +39,16 @@ api.interceptors.response.use(
         const refreshToken = localStorage.getItem('adminRefreshToken');
         if (refreshToken) {
           const response = await axios.post(
-            `${import.meta.env.VITE_API_URL || 'http://localhost:5000/api'}/auth/refresh`,
+            `${API_URL}/auth/refresh`,
             { refreshToken }
           );
 
-          const { token, refreshToken: newRefreshToken } = response.data.data;
-          localStorage.setItem('adminToken', token);
+          const { accessToken, token, refreshToken: newRefreshToken } = response.data.data;
+          const newToken = accessToken || token;
+          localStorage.setItem('adminToken', newToken);
           localStorage.setItem('adminRefreshToken', newRefreshToken);
-          api.defaults.headers.common['Authorization'] = `Bearer ${token}`;
-          originalRequest.headers.Authorization = `Bearer ${token}`;
+          api.defaults.headers.common['Authorization'] = `Bearer ${newToken}`;
+          originalRequest.headers.Authorization = `Bearer ${newToken}`;
 
           return api(originalRequest);
         }

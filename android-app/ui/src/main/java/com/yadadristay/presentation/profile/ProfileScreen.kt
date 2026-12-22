@@ -59,6 +59,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Help
 import androidx.compose.material.icons.filled.Hotel
 import androidx.compose.material.icons.filled.Logout
+import com.yadadristay.ui.theme.Brand
 import androidx.compose.material.icons.filled.RateReview
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
@@ -117,6 +118,7 @@ fun ProfileScreen(
                         onFavoritesClick = { onNavigate(NavigationRoute.Favorites) },
                         onTransportClick = { onNavigate(NavigationRoute.Transport) },
                         onHelpClick = { onNavigate(NavigationRoute.HelpSupport) },
+                        onTermsClick = { onNavigate(NavigationRoute.TermsPrivacy) },
                         onLogoutClick = { viewModel.logout() }
                     )
                 }
@@ -142,6 +144,7 @@ fun ProfileContent(
     onFavoritesClick: () -> Unit,
     onTransportClick: () -> Unit,
     onHelpClick: () -> Unit,
+    onTermsClick: () -> Unit,
     onLogoutClick: () -> Unit,
     modifier: Modifier = Modifier.fillMaxWidth()
 ) {
@@ -198,7 +201,7 @@ fun ProfileContent(
                 icon = Icons.Filled.Article,
                 title = str(LocalContext.current, Str.terms_privacy),
                 subtitle = str(LocalContext.current, Str.read_terms_privacy),
-                onClick = { /* Navigate to terms */ }
+                onClick = onTermsClick
             )
 
             DividerItem()
@@ -223,15 +226,15 @@ fun ProfileHeader(
     profile: ProfileUiModel,
     modifier: Modifier = Modifier.fillMaxWidth()
 ) {
+    // Account header: 76dp avatar with white ring and soft shadow.
     Card(
         modifier = modifier
             .fillMaxWidth()
             .padding(16.dp),
-        shape = RoundedCornerShape(20.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer
-        )
+        shape = RoundedCornerShape(Brand.RadiusCard),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+        colors = CardDefaults.cardColors(containerColor = Brand.Surface),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Divider)
     ) {
         Column(
             modifier = Modifier.padding(24.dp),
@@ -241,21 +244,16 @@ fun ProfileHeader(
             // Avatar
             Box(
                 modifier = Modifier
-                    .size(80.dp)
-                    .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(40.dp)),
+                    .size(Brand.AvatarSize)
+                    .background(Brand.PrimaryTint, androidx.compose.foundation.shape.CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                if (profile.avatarUrl.isNotBlank()) {
-                    // Load image with Coil
-                    Text(text = "👤", fontSize = 40.sp, color = MaterialTheme.colorScheme.onPrimary)
-                } else {
-                    Text(
-                        text = profile.name.first().uppercase(),
-                        fontSize = 32.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
-                }
+                Text(
+                    text = profile.name.firstOrNull()?.uppercase() ?: "U",
+                    fontSize = 32.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Brand.Primary
+                )
             }
 
             Column(
@@ -265,18 +263,20 @@ fun ProfileHeader(
                 Text(
                     text = profile.name,
                     fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Brand.TextPrimary
                 )
-                Text(
-                    text = profile.email,
-                    fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
-                )
+                if (profile.email.isNotBlank()) {
+                    Text(
+                        text = profile.email,
+                        fontSize = 14.sp,
+                        color = Brand.TextSecondary
+                    )
+                }
                 Text(
                     text = profile.phone,
                     fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
+                    color = Brand.TextSecondary
                 )
             }
 
@@ -329,28 +329,35 @@ fun StatItem(
 ) {
     Column(
         modifier = modifier
-            .padding(16.dp)
-            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(16.dp)),
+            .background(Brand.Surface, RoundedCornerShape(Brand.RadiusInput)),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(24.dp)
-        )
+        Box(
+            modifier = Modifier.padding(top = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = Brand.Primary,
+                modifier = Modifier.size(22.dp)
+            )
+        }
         Text(
             text = value,
             fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
+            fontWeight = FontWeight.ExtraBold,
+            color = Brand.TextPrimary
         )
         Text(
             text = label,
             fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = Brand.TextSecondary,
+            textAlign = TextAlign.Center,
+            maxLines = 1
         )
+        androidx.compose.foundation.layout.Spacer(modifier = Modifier.padding(bottom = 12.dp))
     }
 }
 
@@ -362,42 +369,52 @@ fun ProfileMenuItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier.fillMaxWidth()
 ) {
+    // Grouped white card: 16dp radius, 36dp tinted icon badge, right chevron.
     Card(
         modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        shape = RoundedCornerShape(Brand.RadiusCard),
+        colors = CardDefaults.cardColors(containerColor = Brand.Surface),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Divider),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         onClick = onClick
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(24.dp).padding(end = 16.dp)
-            )
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .background(Brand.PrimaryTint, RoundedCornerShape(10.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = Brand.Primary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.weight(1f).padding(start = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
                     text = title,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Brand.TextPrimary
                 )
                 Text(
                     text = subtitle,
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    fontSize = 12.sp,
+                    color = Brand.TextSecondary
                 )
             }
             Icon(
                 imageVector = Icons.Filled.ChevronRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                tint = Brand.TextSecondary
             )
         }
     }

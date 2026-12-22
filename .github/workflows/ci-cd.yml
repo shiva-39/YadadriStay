@@ -61,7 +61,7 @@ jobs:
       - name: Build
         run: npm run build
         env:
-          VITE_API_URL: https://api.example.com/api  # placeholder for build
+          VITE_API_URL: https://yadadri-stay-backend.onrender.com/api
 
   # ==================== DEPLOY TO VERCEL (on master) ====================
   deploy-vercel:

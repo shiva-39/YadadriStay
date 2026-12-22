@@ -1,6 +1,8 @@
 package com.yadadristay.presentation.booking
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,7 +25,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -39,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.yadadristay.presentation.components.rememberSyncTick
 import com.yadadristay.domain.model.BookingStatus
 import com.yadadristay.presentation.components.BackButton
 import com.yadadristay.presentation.components.DividerItem
@@ -47,6 +49,7 @@ import com.yadadristay.presentation.components.LoadingOverlay
 import com.yadadristay.presentation.components.YadadriButton
 import com.yadadristay.presentation.mybookings.BookingStatusChip
 import com.yadadristay.presentation.navigation.NavigationRoute
+import com.yadadristay.ui.theme.Brand
 
 /**
  * Read-only view of one booking: what was booked, what it costs, what is paid and what is not.
@@ -59,84 +62,67 @@ fun BookingDetailScreen(
     onNavigate: (NavigationRoute) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val syncTick = rememberSyncTick()
 
-    LaunchedEffect(bookingId) {
+    LaunchedEffect(bookingId, syncTick) {
         viewModel.loadBooking(bookingId)
     }
 
     LoadingOverlay(isLoading = uiState.isLoading && uiState.booking == null) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(0.dp),
-            contentPadding = PaddingValues(0.dp)
-        ) {
-            item {
-                TopAppBar(
-                    modifier = Modifier.fillMaxWidth(),
-                    navigationIcon = { BackButton() },
-                    title = {
-                        Text(
-                            text = "Booking Details",
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        titleContentColor = MaterialTheme.colorScheme.onSurface
+        Column(modifier = Modifier.fillMaxSize()) {
+            TopAppBar(
+                modifier = Modifier.fillMaxWidth(),
+                navigationIcon = { BackButton() },
+                title = {
+                    Text(
+                        text = "Booking Details",
+                        fontWeight = FontWeight.Bold,
+                        color = Brand.TextPrimary
                     )
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Brand.Surface,
+                    titleContentColor = Brand.TextPrimary
                 )
-            }
+            )
 
             val booking = uiState.booking
             if (booking != null) {
-                item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        BookingHeaderCard(booking = booking)
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    item { BookingHeaderCard(booking = booking) }
 
-                        BookingStayCard(booking = booking)
+                    item { BookingStayCard(booking = booking) }
 
-                        BookingPriceCard(booking = booking)
+                    item { BookingPriceCard(booking = booking) }
 
-                        BookingPaymentCard(booking = booking)
+                    item { BookingPaymentCard(booking = booking) }
 
-                        booking.specialRequests?.let { requests ->
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(16.dp),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Text(
-                                        text = "Special requests",
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    DetailRow(
-                                        icon = Icons.Filled.Note,
-                                        label = "Your note",
-                                        value = requests
-                                    )
-                                }
+                    booking.specialRequests?.let { requests ->
+                        item {
+                            DetailCard(title = "Special requests") {
+                                DetailRow(
+                                    icon = Icons.Filled.Note,
+                                    label = "Your note",
+                                    value = requests
+                                )
                             }
                         }
+                    }
 
-                        if (booking.status == BookingStatus.CANCELLED) {
+                    if (booking.status == BookingStatus.CANCELLED) {
+                        item {
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.errorContainer
-                                )
+                                shape = RoundedCornerShape(Brand.RadiusCard),
+                                colors = CardDefaults.cardColors(containerColor = Brand.Destructive.copy(alpha = 0.1f)),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Destructive.copy(alpha = 0.25f)),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                             ) {
                                 Column(
                                     modifier = Modifier.padding(16.dp),
@@ -146,20 +132,22 @@ fun BookingDetailScreen(
                                         text = "This booking was cancelled",
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onErrorContainer
+                                        color = Brand.Destructive
                                     )
                                     booking.cancellationReason?.takeIf { it.isNotBlank() }?.let { reason ->
                                         Text(
                                             text = reason,
                                             fontSize = 13.sp,
-                                            color = MaterialTheme.colorScheme.onErrorContainer
+                                            color = Brand.Destructive
                                         )
                                     }
                                 }
                             }
                         }
+                    }
 
-                        if (booking.needsPayment) {
+                    if (booking.needsPayment) {
+                        item {
                             YadadriButton(
                                 text = "Complete payment",
                                 onClick = { onNavigate(NavigationRoute.Payment(bookingId = booking.bookingId)) },
@@ -169,11 +157,16 @@ fun BookingDetailScreen(
                     }
                 }
             } else if (!uiState.isLoading) {
-                item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.TopCenter
+                ) {
                     ErrorState(
                         message = uiState.errorMessage ?: "Could not load this booking",
                         onRetry = { viewModel.loadBooking(bookingId) },
-                        modifier = Modifier.fillMaxSize().padding(top = 100.dp)
+                        modifier = Modifier.padding(top = 80.dp)
                     )
                 }
             }
@@ -182,17 +175,44 @@ fun BookingDetailScreen(
 }
 
 @Composable
+private fun DetailCard(
+    title: String,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    content: @Composable () -> Unit
+) {
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(Brand.RadiusCard),
+        colors = CardDefaults.cardColors(containerColor = Brand.Surface),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Divider),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text(
+                text = title,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = Brand.TextPrimary
+            )
+            content()
+        }
+    }
+}
+
+@Composable
 private fun BookingHeaderCard(booking: BookingDetailUiModel) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer
-        )
+        shape = RoundedCornerShape(Brand.RadiusCard),
+        colors = CardDefaults.cardColors(containerColor = Brand.PrimaryTint),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Primary.copy(alpha = 0.2f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
-            modifier = Modifier.padding(20.dp),
+            modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
@@ -202,22 +222,23 @@ private fun BookingHeaderCard(booking: BookingDetailUiModel) {
             ) {
                 Text(
                     text = "Booking",
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Brand.TextSecondary
                 )
                 BookingStatusChip(status = booking.status)
             }
             Text(
                 text = booking.bookingReference,
                 fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.ExtraBold,
                 fontFamily = FontFamily.Monospace,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
+                color = Brand.Primary
             )
             Text(
                 text = "Booked on ${booking.bookedOn}",
                 fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
+                color = Brand.TextSecondary
             )
         }
     }
@@ -225,91 +246,67 @@ private fun BookingHeaderCard(booking: BookingDetailUiModel) {
 
 @Composable
 private fun BookingStayCard(booking: BookingDetailUiModel) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Text(
-                text = "Your stay",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            DetailRow(icon = Icons.Filled.LocationOn, label = "Lodge", value = booking.lodgeName)
-            if (booking.lodgeAddress.isNotBlank()) {
-                // DetailRow holds the value on one line; a full address needs its own column.
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Home,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp).padding(end = 12.dp)
+    DetailCard(title = "Your stay") {
+        DetailRow(icon = Icons.Filled.LocationOn, label = "Lodge", value = booking.lodgeName)
+        if (booking.lodgeAddress.isNotBlank()) {
+            // DetailRow holds the value on one line; a full address needs its own column.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Home,
+                    contentDescription = null,
+                    tint = Brand.Primary,
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .size(18.dp)
+                )
+                Column(modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 8.dp)) {
+                    Text(
+                        text = "Address",
+                        fontSize = 12.sp,
+                        color = Brand.TextSecondary
                     )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Address",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = booking.lodgeAddress,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
+                    Text(
+                        text = booking.lodgeAddress,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Brand.TextPrimary
+                    )
                 }
             }
-            DetailRow(icon = Icons.Filled.KingBed, label = "Room type", value = booking.roomType)
-            DetailRow(
-                icon = Icons.Filled.CalendarMonth,
-                label = "Check-in",
-                value = booking.checkInDate
-            )
-            DetailRow(
-                icon = Icons.Filled.CalendarMonth,
-                label = "Check-out",
-                value = "${booking.checkOutDate} · ${booking.nights} ${if (booking.nights == 1) "night" else "nights"}"
-            )
-            DetailRow(
-                icon = Icons.Filled.Person,
-                label = "Guests and rooms",
-                value = "${booking.guests} ${if (booking.guests == 1) "guest" else "guests"} · " +
-                    "${booking.rooms} ${if (booking.rooms == 1) "room" else "rooms"}"
-            )
         }
+        DetailRow(icon = Icons.Filled.KingBed, label = "Room type", value = booking.roomType)
+        DetailRow(
+            icon = Icons.Filled.CalendarMonth,
+            label = "Check-in",
+            value = booking.checkInDate
+        )
+        DetailRow(
+            icon = Icons.Filled.CalendarMonth,
+            label = "Check-out",
+            value = "${booking.checkOutDate} · ${booking.nights} ${if (booking.nights == 1) "night" else "nights"}"
+        )
+        DetailRow(
+            icon = Icons.Filled.Person,
+            label = "Guests and rooms",
+            value = "${booking.guests} ${if (booking.guests == 1) "guest" else "guests"} · " +
+                "${booking.rooms} ${if (booking.rooms == 1) "room" else "rooms"}"
+        )
     }
 }
 
 @Composable
 private fun BookingPriceCard(booking: BookingDetailUiModel) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = "Price",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+    DetailCard(title = "Price") {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             PriceRow(label = "Room charges", value = booking.roomCharges)
             if (booking.taxAmount > 0) PriceRow(label = "Tax", value = booking.taxAmount)
             if (booking.serviceCharge > 0) PriceRow(label = "Service charge", value = booking.serviceCharge)
-            DividerItem()
+            DividerItem(modifier = Modifier.fillMaxWidth())
             PriceRow(label = "Total", value = booking.totalAmount, bold = true)
             // The API reports the advance amount that is due, not the amount already paid.
             PriceRow(label = "Advance", value = booking.advancePaid)
@@ -323,21 +320,8 @@ private fun BookingPaymentCard(booking: BookingDetailUiModel) {
     // Local copy: the property lives in another module, so it cannot be smart cast.
     val method = booking.paymentMethod
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                text = "Payment",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+    DetailCard(title = "Payment") {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (method.isNullOrBlank()) {
                 DetailRow(
                     icon = Icons.Filled.Payments,
@@ -373,13 +357,13 @@ private fun PriceRow(label: String, value: Int, bold: Boolean = false) {
             text = label,
             fontSize = if (bold) 16.sp else 14.sp,
             fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
-            color = if (bold) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+            color = if (bold) Brand.TextPrimary else Brand.TextSecondary
         )
         Text(
             text = "₹$value",
             fontSize = if (bold) 16.sp else 14.sp,
-            fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
-            color = MaterialTheme.colorScheme.onSurface
+            fontWeight = if (bold) FontWeight.ExtraBold else FontWeight.Medium,
+            color = if (bold) Brand.Primary else Brand.TextPrimary
         )
     }
 }

@@ -21,6 +21,20 @@ const { uploadRoomImages, handleUploadError } = require('../middleware/upload');
 router.get('/lodge/:lodgeId', catchAsync(roomController.getRoomCategoriesForLodge));
 
 /**
+ * @route GET /api/rooms/owner
+ * @desc Get owner's room categories (must be before /:id)
+ * @access Private (Lodge Owner)
+ */
+router.get('/owner', authenticate, requireLodgeOwner, catchAsync(roomController.getOwnerRoomCategories));
+
+/**
+ * @route GET /api/rooms/owner/:id
+ * @desc Get owner's room category by ID (must be before /:id)
+ * @access Private (Lodge Owner)
+ */
+router.get('/owner/:id', authenticate, requireLodgeOwner, requireRoomCategoryOwnership, catchAsync(roomController.getOwnerRoomCategoryById));
+
+/**
  * @route GET /api/rooms/:id
  * @desc Get room category details (public)
  * @access Public
@@ -46,20 +60,6 @@ router.use('/owner', requireLodgeOwner);
  * @access Private (Lodge Owner)
  */
 router.post('/owner', uploadRoomImages, handleUploadError, rules.createRoomCategory, handleValidation, catchAsync(roomController.createRoomCategory));
-
-/**
- * @route GET /api/rooms/owner
- * @desc Get owner's room categories
- * @access Private (Lodge Owner)
- */
-router.get('/owner', catchAsync(roomController.getOwnerRoomCategories));
-
-/**
- * @route GET /api/rooms/owner/:id
- * @desc Get owner's room category by ID
- * @access Private (Lodge Owner)
- */
-router.get('/owner/:id', requireRoomCategoryOwnership, catchAsync(roomController.getOwnerRoomCategoryById));
 
 /**
  * @route PUT /api/rooms/owner/:id

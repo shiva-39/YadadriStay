@@ -11,10 +11,15 @@ const { v4: uuidv4 } = require('uuid');
 const { BadRequestError } = require('../utils/errors');
 
 // Check if Cloudinary is configured
+const isRealValue = (value) => {
+  const text = String(value || '').trim();
+  return Boolean(text) && !/^(your[-_]|placeholder|changeme|example|dummy|xxx|disabled$|none$|test$)/i.test(text);
+};
+
 const isCloudinaryConfigured = () => {
-  return process.env.CLOUDINARY_CLOUD_NAME &&
-         process.env.CLOUDINARY_API_KEY &&
-         process.env.CLOUDINARY_API_SECRET;
+  return isRealValue(process.env.CLOUDINARY_CLOUD_NAME) &&
+         isRealValue(process.env.CLOUDINARY_API_KEY) &&
+         isRealValue(process.env.CLOUDINARY_API_SECRET);
 };
 
 // Allowed file types

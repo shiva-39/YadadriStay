@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
+import { useRealtime } from '../services/sync';
 import toast from 'react-hot-toast';
 import {
   Building2,
@@ -83,17 +84,25 @@ export default function PropertyProfile() {
   const [errors, setErrors] = useState({});
   const [lodges, setLodges] = useState([]);
   const [selectedLodgeId, setSelectedLodgeId] = useState('');
+  const [pendingImages, setPendingImages] = useState([]);
+  const [removingImage, setRemovingImage] = useState(false);
 
   useEffect(() => {
     fetchLodges();
   }, []);
 
-  const fetchLodges = async () => {
+  useRealtime(() => { if (selectedLodgeId) fetchLodgeDetails(selectedLodgeId); }, { entities: ['lodge'] });
+
+  const fetchLodges = async (preferredId) => {
     try {
-      const response = await api.get('/lodges?isActive=true');
+      const response = await api.get('/lodges/owner');
       const lodgesData = response.data.data?.lodges || [];
       setLodges(lodgesData);
-      if (lodgesData.length > 0 && !selectedLodgeId) {
+      const targetId = preferredId || selectedLodgeId;
+      if (targetId && lodgesData.some((lodge) => lodge._id === targetId)) {
+        setSelectedLodgeId(targetId);
+        await fetchLodgeDetails(targetId);
+      } else if (lodgesData.length > 0 && !selectedLodgeId) {
         setSelectedLodgeId(lodgesData[0]._id);
         await fetchLodgeDetails(lodgesData[0]._id);
       } else if (lodgesData.length === 0) {
@@ -108,7 +117,7 @@ export default function PropertyProfile() {
 
   const fetchLodgeDetails = async (lodgeId) => {
     try {
-      const response = await api.get(`/lodges/${lodgeId}`);
+      const response = await api.get(`/lodges/owner/${lodgeId}`);
       const lodge = response.data.data?.lodge;
       if (lodge) {
         setFormData({
@@ -167,22 +176,118 @@ export default function PropertyProfile() {
     return Object.keys(newErrors).length === 0;
   };
 
+  const [submittingApproval, setSubmittingApproval] = useState(false);
+  const handleSubmitForApproval = async () => {
+    if (!selectedLodgeId) return;
+    setSubmittingApproval(true);
+    try {
+      await api.post(`/lodges/owner/${selectedLodgeId}/submit-approval`);
+      toast.success('Lodge submitted for admin approval');
+      await fetchLodges(selectedLodgeId);
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Could not submit for approval');
+    } finally {
+      setSubmittingApproval(false);
+    }
+  };
+
+  const handleImageSelect = (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+    const valid = files.filter((file) => allowedTypes.includes(file.type));
+    if (valid.length !== files.length) {
+      toast.error('Only JPEG, PNG, or WebP images are allowed');
+    }
+    const currentCount = (formData.images?.length || 0) + pendingImages.length;
+    const room = Math.max(0, 20 - currentCount);
+    const tooLarge = valid.filter((file) => file.size > 10 * 1024 * 1024);
+    if (tooLarge.length) toast.error('Each image must be 10 MB or smaller');
+    const accepted = valid
+      .filter((file) => file.size <= 10 * 1024 * 1024)
+      .slice(0, room)
+      .map((file) => ({ file, url: URL.createObjectURL(file) }));
+    if (accepted.length < valid.length - tooLarge.length) {
+      toast.error('You can add up to 20 photos');
+    }
+    if (accepted.length) setPendingImages((prev) => [...prev, ...accepted]);
+  };
+
+  const removePendingImage = (index) => {
+    setPendingImages((prev) => {
+      const removed = prev[index];
+      if (removed) URL.revokeObjectURL(removed.url);
+      return prev.filter((_, i) => i !== index);
+    });
+  };
+
+  const handleRemoveSavedImage = async (index) => {
+    if (!selectedLodgeId) return;
+    setRemovingImage(true);
+    try {
+      const nextImages = (formData.images || [])
+        .filter((_, i) => i !== index)
+        .map((image, i) => ({ ...image, isPrimary: i === 0, order: i }));
+      const response = await api.put(`/lodges/owner/${selectedLodgeId}`, { images: nextImages });
+      const savedImages = response.data?.data?.lodge?.images || nextImages;
+      setFormData((prev) => ({ ...prev, images: savedImages }));
+      toast.success('Photo removed');
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Could not remove photo');
+    } finally {
+      setRemovingImage(false);
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!validateForm()) return;
 
     setSaving(true);
     try {
-      let response;
+      const cleanContact = { phone: formData.contact.phone };
+      if (formData.contact.alternatePhone) cleanContact.alternatePhone = formData.contact.alternatePhone;
+      if (formData.contact.email) cleanContact.email = formData.contact.email;
+      if (formData.contact.whatsappNumber) cleanContact.whatsappNumber = formData.contact.whatsappNumber;
+      const payload = {
+        ...formData,
+        address: {
+          ...formData.address,
+          coordinates: [78.9417, 17.0833],
+          distanceFromTemple: Number(formData.address.distanceFromTemple) || 0,
+        },
+        contact: cleanContact,
+        pricing: {
+          basePrice: Number(formData.pricing.basePrice) || 0,
+          taxPercentage: Number(formData.pricing.taxPercentage) || 0,
+          serviceChargePercentage: Number(formData.pricing.serviceChargePercentage) || 0,
+        },
+      };
+      delete payload.createdAt;
+      delete payload.updatedAt;
+      delete payload.__v;
+      delete payload.owner;
+      delete payload.stats;
+      delete payload.rating;
+      delete payload.slug;
+      let lodgeId = selectedLodgeId;
       if (selectedLodgeId) {
-        response = await api.put(`/lodges/${selectedLodgeId}`, formData);
+        await api.put(`/lodges/owner/${selectedLodgeId}`, payload);
         toast.success('Property updated successfully!');
       } else {
-        response = await api.post('/lodges', formData);
+        const response = await api.post('/lodges/owner', payload);
+        lodgeId = response.data.data.lodge._id;
+        setSelectedLodgeId(lodgeId);
         toast.success('Property created successfully!');
-        setSelectedLodgeId(response.data.data.lodge._id);
       }
-      await fetchLodges();
+      if (lodgeId && pendingImages.length > 0) {
+        const imageForm = new FormData();
+        pendingImages.forEach(({ file }) => imageForm.append('images', file));
+        await api.put(`/lodges/owner/${lodgeId}`, imageForm);
+        pendingImages.forEach(({ url }) => URL.revokeObjectURL(url));
+        setPendingImages([]);
+      }
+      await fetchLodges(lodgeId);
     } catch (error) {
       console.error('Failed to save property:', error);
       const message = error.response?.data?.message || 'Failed to save property';
@@ -219,6 +324,13 @@ export default function PropertyProfile() {
             value={selectedLodgeId}
             onChange={(e) => {
               const id = e.target.value;
+              if (id === 'new') {
+                pendingImages.forEach(({ url }) => URL.revokeObjectURL(url));
+                setPendingImages([]);
+                setSelectedLodgeId('');
+                setFormData(initialFormData);
+                return;
+              }
               setSelectedLodgeId(id);
               if (id) fetchLodgeDetails(id);
               else setFormData(initialFormData);
@@ -288,6 +400,76 @@ export default function PropertyProfile() {
                   maxLength={5000}
                 />
               </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Photos */}
+        <div className="card">
+          <div className="card-header">
+            <h2 className="font-semibold text-gray-900 flex items-center gap-2">
+              <Camera className="w-5 h-5 text-primary-600" /> Property Photos
+            </h2>
+          </div>
+          <div className="card-body space-y-4">
+            <p className="text-sm text-gray-600">
+              Add clear photos of the lodge. At least one photo is needed to submit for approval.
+              JPEG, PNG or WebP, up to 10 MB each (maximum 20 photos).
+            </p>
+            {((formData.images && formData.images.length > 0) || pendingImages.length > 0) ? (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                {(formData.images || []).map((image, index) => (
+                  <div key={image.publicId || image.url || index} className="relative group rounded-lg overflow-hidden border border-gray-200 aspect-video bg-gray-100">
+                    <img src={image.url} alt={`Property photo ${index + 1}`} className="w-full h-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveSavedImage(index)}
+                      disabled={removingImage}
+                      className="absolute top-1 right-1 px-2 py-1 text-xs rounded bg-red-600 text-white opacity-90 hover:opacity-100 disabled:opacity-50"
+                    >
+                      Remove
+                    </button>
+                    {index === 0 && (
+                      <span className="absolute bottom-1 left-1 px-2 py-0.5 text-xs rounded bg-black/70 text-white">
+                        Cover
+                      </span>
+                    )}
+                  </div>
+                ))}
+                {pendingImages.map((item, index) => (
+                  <div key={item.url} className="relative rounded-lg overflow-hidden border border-dashed border-primary-400 aspect-video bg-gray-100">
+                    <img src={item.url} alt={`New photo ${index + 1}`} className="w-full h-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => removePendingImage(index)}
+                      className="absolute top-1 right-1 px-2 py-1 text-xs rounded bg-red-600 text-white opacity-90 hover:opacity-100"
+                    >
+                      Remove
+                    </button>
+                    <span className="absolute bottom-1 left-1 px-2 py-0.5 text-xs rounded bg-primary-600 text-white">
+                      New
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="rounded-lg border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500">
+                No photos added yet.
+              </div>
+            )}
+            <div>
+              <label className="btn-secondary inline-flex items-center gap-2 cursor-pointer">
+                <Camera className="w-4 h-4" />
+                Add Photos
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  multiple
+                  onChange={handleImageSelect}
+                  className="sr-only"
+                />
+              </label>
+              <span className="ml-3 text-xs text-gray-500">Photos upload when you save the property.</span>
             </div>
           </div>
         </div>
@@ -648,8 +830,23 @@ export default function PropertyProfile() {
         </div>
 
         {/* Submit */}
-        <div className="flex justify-end gap-4">
-          <button type="button" className="btn-secondary">
+        <div className="flex flex-wrap items-center justify-end gap-4">
+          {selectedLodgeId && ['draft', 'rejected'].includes(formData.status) && (
+            <>
+              <span className={`badge ${formData.status === 'rejected' ? 'badge-danger' : 'badge-gray'} capitalize`}>
+                {formData.status.replace('_', ' ')}
+              </span>
+              <button
+                type="button"
+                onClick={handleSubmitForApproval}
+                disabled={submittingApproval}
+                className="btn-secondary"
+              >
+                {submittingApproval ? 'Submitting...' : 'Submit for Approval'}
+              </button>
+            </>
+          )}
+          <button type="button" onClick={() => window.history.back()} className="btn-secondary">
             Cancel
           </button>
           <button type="submit" className="btn-primary" disabled={saving}>

@@ -4,7 +4,10 @@
  */
 
 const User = require('../models/User');
+const Customer = require('../models/Customer');
+const LodgeOwner = require('../models/LodgeOwner');
 const Lodge = require('../models/Lodge');
+const RoomCategory = require('../models/RoomCategory');
 const Booking = require('../models/Booking');
 const Payment = require('../models/Payment');
 const Complaint = require('../models/Complaint');
@@ -165,11 +168,86 @@ const getUsers = async (req, res) => {
     .limit(parseInt(limit));
 
   const total = await User.countDocuments(query);
+  const userIds = users.map((user) => user._id);
+
+  const [customerProfiles, ownerProfiles, bookingStats, paymentStats, reviewStats] = await Promise.all([
+    Customer.find({ _id: { $in: userIds } }).lean(),
+    LodgeOwner.find({ _id: { $in: userIds } }).lean(),
+    Booking.aggregate([
+      { $match: { customer: { $in: userIds } } },
+      {
+        $group: {
+          _id: '$customer',
+          total: { $sum: 1 },
+          completed: { $sum: { $cond: [{ $eq: ['$status', 'completed'] }, 1, 0] } },
+          cancelled: { $sum: { $cond: [{ $in: ['$status', ['cancelled', 'refunded']] }, 1, 0] } },
+        },
+      },
+    ]),
+    Payment.aggregate([
+      { $match: { customer: { $in: userIds }, status: 'verified' } },
+      { $group: { _id: '$customer', totalSpent: { $sum: '$amount' } } },
+    ]),
+    Review.aggregate([
+      { $match: { customer: { $in: userIds } } },
+      { $group: { _id: '$customer', count: { $sum: 1 } } },
+    ]),
+  ]);
+
+  const ownerLodges = await Lodge.find({ owner: { $in: userIds } })
+    .select('_id owner status')
+    .lean();
+  const ownerLodgeIds = ownerLodges.map((lodge) => lodge._id);
+  const ownerBookingStats = ownerLodgeIds.length
+    ? await Booking.aggregate([
+        { $match: { lodge: { $in: ownerLodgeIds } } },
+        { $group: { _id: '$lodge', count: { $sum: 1 } } },
+      ])
+    : [];
+
+  const customerMap = new Map(customerProfiles.map((profile) => [String(profile._id), profile]));
+  const ownerMap = new Map(ownerProfiles.map((profile) => [String(profile._id), profile]));
+  const bookingMap = new Map(bookingStats.map((item) => [String(item._id), item]));
+  const spentMap = new Map(paymentStats.map((item) => [String(item._id), item.totalSpent || 0]));
+  const reviewMap = new Map(reviewStats.map((item) => [String(item._id), item.count || 0]));
+  const lodgeBookingMap = new Map(ownerBookingStats.map((item) => [String(item._id), item.count || 0]));
+
+  const usersWithStats = users.map((user) => {
+    const id = String(user._id);
+    const doc = user.toObject();
+    const profileData = user.role === 'customer'
+      ? customerMap.get(id)
+      : user.role === 'lodge_owner'
+        ? ownerMap.get(id)
+        : null;
+    const merged = { ...doc, ...(profileData || {}) };
+
+    if (user.role === 'customer') {
+      const booking = bookingMap.get(id) || {};
+      merged.totalBookings = booking.total || 0;
+      merged.completedBookings = booking.completed || 0;
+      merged.cancelledBookings = booking.cancelled || 0;
+      merged.totalSpent = spentMap.get(id) || 0;
+      merged.reviewsCount = reviewMap.get(id) || 0;
+      merged.favoriteLodges = Array.isArray(merged.favoriteLodges) ? merged.favoriteLodges : [];
+    } else if (user.role === 'lodge_owner') {
+      const ownedLodges = ownerLodges.filter((lodge) => String(lodge.owner) === id);
+      merged.lodgeCount = ownedLodges.length;
+      merged.approvedLodgeCount = ownedLodges.filter((lodge) => lodge.status === 'approved').length;
+      merged.pendingLodgeCount = ownedLodges.filter((lodge) => lodge.status === 'pending_approval').length;
+      merged.totalBookings = ownedLodges.reduce(
+        (sum, lodge) => sum + (lodgeBookingMap.get(String(lodge._id)) || 0),
+        0
+      );
+    }
+
+    return merged;
+  });
 
   res.json({
     success: true,
     data: {
-      users,
+      users: usersWithStats,
       pagination: {
         page: parseInt(page),
         limit: parseInt(limit),
@@ -309,11 +387,38 @@ const getLodges = async (req, res) => {
     .limit(parseInt(limit));
 
   const total = await Lodge.countDocuments(query);
+  const lodgeIds = lodges.map((lodge) => lodge._id);
+
+  const [roomCategories, bookingCounts] = await Promise.all([
+    RoomCategory.find({ lodge: { $in: lodgeIds } }).sort({ displayOrder: 1, 'pricing.basePrice': 1 }),
+    Booking.aggregate([
+      { $match: { lodge: { $in: lodgeIds } } },
+      { $group: { _id: '$lodge', count: { $sum: 1 } } },
+    ]),
+  ]);
+
+  const categoriesByLodge = new Map();
+  roomCategories.forEach((category) => {
+    const key = String(category.lodge);
+    if (!categoriesByLodge.has(key)) categoriesByLodge.set(key, []);
+    categoriesByLodge.get(key).push(category);
+  });
+  const bookingCountMap = new Map(bookingCounts.map((item) => [String(item._id), item.count || 0]));
+
+  const lodgesWithStats = lodges.map((lodge) => {
+    const categories = categoriesByLodge.get(String(lodge._id)) || [];
+    return {
+      ...lodge.toObject(),
+      roomCategories: categories,
+      roomCount: categories.reduce((sum, category) => sum + (category.totalRooms || 0), 0),
+      bookingCount: bookingCountMap.get(String(lodge._id)) || 0,
+    };
+  });
 
   res.json({
     success: true,
     data: {
-      lodges,
+      lodges: lodgesWithStats,
       pagination: {
         page: parseInt(page),
         limit: parseInt(limit),
@@ -571,14 +676,26 @@ const verifyPayment = async (req, res) => {
     throw new BadRequestError('Invalid action');
   }
 
+  const booking = await Booking.findById(payment.booking)
+    .populate('lodge', 'name')
+    .populate('roomCategory', 'name')
+    .populate('customer', 'fullName')
+    .select('bookingId lodge roomCategory customer');
+  const bookingCode = (booking && booking.bookingId) || String(payment.booking);
+  const roomName = booking && booking.roomCategory ? booking.roomCategory.name : '';
+  const lodgeName = booking && booking.lodge ? booking.lodge.name : '';
+  const customerName = booking && booking.customer ? booking.customer.fullName : '';
+  const stayLabel = [lodgeName, roomName].filter(Boolean).join(' - ');
   await Notification.createNotification({
     user: payment.customer,
     type: action === 'approve' ? 'payment_verified' : 'payment_rejected',
     title: action === 'approve' ? 'Payment Verified' : 'Payment Rejected',
     message: action === 'approve'
-      ? `Your payment for booking ${payment.booking.bookingId} has been verified. Your booking is now confirmed!`
-      : `Your payment for booking ${payment.booking.bookingId} was rejected. Reason: ${rejectionReason}`,
+      ? `Your payment for booking ${bookingCode}${stayLabel ? ` (${stayLabel})` : ''} has been verified. Your booking is now confirmed!`
+      : `Your payment for booking ${bookingCode} was rejected. Reason: ${rejectionReason}`,
     relatedEntity: { entityType: 'payment', entityId: payment._id },
+    actionUrl: '/bookings',
+    actionText: 'View Booking',
     priority: 'high',
   });
 
@@ -588,8 +705,10 @@ const verifyPayment = async (req, res) => {
       user: lodge.owner,
       type: action === 'approve' ? 'payment_verified' : 'payment_rejected',
       title: action === 'approve' ? 'Payment Verified' : 'Payment Rejected',
-      message: `Payment for booking ${payment.booking.bookingId} has been ${action === 'approve' ? 'verified' : 'rejected'}.`,
+      message: `Payment for booking ${bookingCode}${stayLabel ? ` (${stayLabel})` : ''}${customerName ? ` by ${customerName}` : ''} has been ${action === 'approve' ? 'verified' : 'rejected'}.`,
       relatedEntity: { entityType: 'payment', entityId: payment._id },
+      actionUrl: '/bookings',
+      actionText: 'View Bookings',
       priority: 'normal',
     });
   }

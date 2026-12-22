@@ -59,6 +59,13 @@ const createOfflineBooking = async (req, res) => {
     throw new ConflictError('Not enough rooms available for the selected dates');
   }
 
+  const checkIn = new Date(checkInDate);
+  const checkOut = new Date(checkOutDate);
+  const nights = Math.ceil((checkOut - checkIn) / (24 * 60 * 60 * 1000));
+  if (!Number.isFinite(nights) || nights < 1) {
+    throw new BadRequestError('Check-out date must be after check-in date');
+  }
+
   // Create offline booking
   const offlineBooking = new OfflineBooking({
     lodge: lodgeId,
@@ -66,15 +73,17 @@ const createOfflineBooking = async (req, res) => {
     recordedBy: owner._id,
     customerName,
     customerPhone,
-    customerEmail,
-    customerIdProof,
+    customerEmail: customerEmail || undefined,
+    customerIdProof: customerIdProof || undefined,
     guests: {
       adults: guests.adults,
       children: guests.children || 0,
+      total: totalGuests,
     },
     rooms,
-    checkInDate: new Date(checkInDate),
-    checkOutDate: new Date(checkOutDate),
+    checkInDate: checkIn,
+    checkOutDate: checkOut,
+    nights,
     pricing,
     payment: payment || { method: 'cash', status: 'pending' },
     source: source || 'walk_in',
@@ -211,6 +220,9 @@ const updateOfflineBooking = async (req, res) => {
   allowedUpdates.forEach(key => {
     if (req.body[key] !== undefined) booking[key] = req.body[key];
   });
+  if (req.body.guests) {
+    booking.guests.total = (Number(booking.guests.adults) || 0) + (Number(booking.guests.children) || 0);
+  }
 
   // If dates or rooms changed, need to update inventory
   if (req.body.checkInDate || req.body.checkOutDate || req.body.rooms) {

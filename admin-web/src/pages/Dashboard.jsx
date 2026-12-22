@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
+import { useRealtime } from '../services/sync';
 import toast from 'react-hot-toast';
 import {
   Building2,
@@ -10,69 +11,20 @@ import {
   TrendingUp,
   CheckCircle,
   AlertCircle,
-  XCircle,
-  Building,
   ChevronRight,
+  Settings,
 } from 'lucide-react';
 import { format } from 'date-fns';
 
 const statCards = [
-  {
-    name: 'Total Lodges',
-    key: 'totalLodges',
-    icon: Building2,
-    color: 'bg-blue-500',
-    bgColor: 'bg-blue-50',
-  },
-  {
-    name: 'Pending Approval',
-    key: 'pendingLodges',
-    icon: AlertCircle,
-    color: 'bg-yellow-500',
-    bgColor: 'bg-yellow-50',
-  },
-  {
-    name: 'Total Owners',
-    key: 'totalOwners',
-    icon: Users,
-    color: 'bg-green-500',
-    bgColor: 'bg-green-50',
-  },
-  {
-    name: 'Total Customers',
-    key: 'totalCustomers',
-    icon: Users,
-    color: 'bg-purple-500',
-    bgColor: 'bg-purple-50',
-  },
-  {
-    name: 'Total Bookings',
-    key: 'totalBookings',
-    icon: Clock,
-    color: 'bg-indigo-500',
-    bgColor: 'bg-indigo-50',
-  },
-  {
-    name: 'Pending Payments',
-    key: 'pendingPayments',
-    icon: CreditCard,
-    color: 'bg-orange-500',
-    bgColor: 'bg-orange-50',
-  },
-  {
-    name: 'Total Revenue',
-    key: 'totalRevenue',
-    icon: TrendingUp,
-    color: 'bg-teal-500',
-    bgColor: 'bg-teal-50',
-  },
-  {
-    name: 'Platform Commission',
-    key: 'totalCommission',
-    icon: CreditCard,
-    color: 'bg-pink-500',
-    bgColor: 'bg-pink-50',
-  },
+  { name: 'Total Lodges', key: 'totalLodges', icon: Building2, color: 'bg-primary-600', bgColor: 'bg-primary-50' },
+  { name: 'Pending Approval', key: 'pendingLodges', icon: AlertCircle, color: 'bg-[#D97706]', bgColor: 'bg-[#FFF4E5]' },
+  { name: 'Total Owners', key: 'totalOwners', icon: Users, color: 'bg-primary-500', bgColor: 'bg-primary-100' },
+  { name: 'Total Customers', key: 'totalCustomers', icon: Users, color: 'bg-primary-400', bgColor: 'bg-primary-50' },
+  { name: 'Total Bookings', key: 'totalBookings', icon: Clock, color: 'bg-primary-700', bgColor: 'bg-primary-50' },
+  { name: 'Pending Payments', key: 'pendingPayments', icon: CreditCard, color: 'bg-accent', bgColor: 'bg-accent-soft' },
+  { name: 'Total Revenue', key: 'totalRevenue', icon: TrendingUp, color: 'bg-primary-800', bgColor: 'bg-primary-100' },
+  { name: 'Pending Settlements', key: 'pendingSettlements', icon: CreditCard, color: 'bg-[#B4502F]', bgColor: 'bg-accent-soft' },
 ];
 
 export default function Dashboard() {
@@ -82,28 +34,48 @@ export default function Dashboard() {
   const [recentLodges, setRecentLodges] = useState([]);
   const [recentPayments, setRecentPayments] = useState([]);
 
-  useEffect(() => {
-    fetchDashboardData();
-  }, []);
-
-  const fetchDashboardData = async () => {
+  const fetchDashboardData = async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
-      const [statsRes, lodgesRes, paymentsRes] = await Promise.all([
-        api.get('/admin/dashboard-stats'),
-        api.get('/admin/lodges?status=pending_approval&limit=5'),
-        api.get('/admin/payments?status=pending_verification&limit=5'),
+      const [dashRes, lodgesRes, paymentsRes] = await Promise.all([
+        api.get('/admin/dashboard'),
+        api.get('/admin/lodges', { params: { status: 'pending_approval', limit: 5 } }),
+        api.get('/admin/payments/pending', { params: { limit: 5 } }),
       ]);
 
-      setStats(statsRes.data.data || {});
+      const data = dashRes.data.data || {};
+      const s = data.stats || {};
+      setStats({
+        totalLodges: s.lodges?.total || 0,
+        pendingLodges: s.lodges?.pending || 0,
+        approvedLodges: s.lodges?.approved || 0,
+        totalOwners: s.users?.lodgeOwners || 0,
+        totalCustomers: s.users?.customers || 0,
+        totalBookings: s.bookings?.total || 0,
+        confirmedBookings: s.bookings?.confirmed || 0,
+        pendingPayments: s.payments?.pendingVerification || 0,
+        totalRevenue: s.payments?.totalRevenue || 0,
+        pendingSettlements: s.settlements?.pending || 0,
+        openComplaints: s.complaints?.open || 0,
+        pendingReviews: s.reviews?.pending || 0,
+      });
       setRecentLodges(lodgesRes.data.data?.lodges || []);
       setRecentPayments(paymentsRes.data.data?.payments || []);
     } catch (error) {
       console.error('Failed to fetch dashboard data:', error);
-      toast.error('Failed to load dashboard data');
+      if (!silent) toast.error('Failed to load dashboard data');
     } finally {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    fetchDashboardData();
+  }, []);
+
+  useRealtime(() => fetchDashboardData({ silent: true }), {
+    entities: ['booking', 'payment', 'lodge', 'user', 'settlement', 'review', 'complaint'],
+  });
 
   if (loading) {
     return (
@@ -115,19 +87,15 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-6">
-      {/* Welcome Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">
             Welcome, {user?.fullName?.split(' ')[0] || 'Admin'}!
           </h1>
-          <p className="text-gray-600 mt-1">
-            Here's an overview of the platform.
-          </p>
+          <p className="text-gray-600 mt-1">Here's an overview of the platform.</p>
         </div>
       </div>
 
-      {/* Stats Grid */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-8 gap-4">
         {statCards.map((stat) => (
           <div key={stat.key} className="card">
@@ -135,7 +103,7 @@ export default function Dashboard() {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-xs text-gray-500 font-medium">{stat.name}</p>
-                  {stat.key === 'totalRevenue' || stat.key === 'totalCommission' ? (
+                  {stat.key === 'totalRevenue' ? (
                     <p className="text-2xl font-bold text-gray-900 mt-1">
                       ₹{(stats[stat.key] || 0).toLocaleString('en-IN')}
                     </p>
@@ -154,13 +122,11 @@ export default function Dashboard() {
         ))}
       </div>
 
-      {/* Quick Actions & Recent Items */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Lodges Pending Approval */}
         <div className="card">
           <div className="card-header flex items-center justify-between">
             <h3 className="font-semibold text-gray-900 flex items-center gap-2">
-              <AlertCircle className="w-5 h-5 text-yellow-600" />
+              <AlertCircle className="w-5 h-5 text-[#B4502F]" />
               Lodges Pending Approval
             </h3>
             <a href="/lodge-approvals" className="text-sm text-primary-600 hover:underline flex items-center gap-1">
@@ -170,7 +136,7 @@ export default function Dashboard() {
           <div className="card-body p-0">
             {recentLodges.length === 0 ? (
               <div className="p-6 text-center text-gray-500">
-                <CheckCircle className="w-12 h-12 mx-auto text-green-400 mb-2" />
+                <CheckCircle className="w-12 h-12 mx-auto text-primary-400 mb-2" />
                 <p>No lodges pending approval</p>
               </div>
             ) : (
@@ -179,27 +145,22 @@ export default function Dashboard() {
                   <li key={lodge._id} className="px-4 py-3 hover:bg-gray-50">
                     <div className="flex items-start justify-between gap-4">
                       <div className="flex items-center gap-3 flex-1 min-w-0">
-                        <div className="w-10 h-10 bg-yellow-100 rounded-lg flex items-center justify-center flex-shrink-0">
-                          <Building2 className="w-5 h-5 text-yellow-600" />
+                        <div className="w-10 h-10 bg-accent-soft rounded-xl flex items-center justify-center flex-shrink-0">
+                          <Building2 className="w-5 h-5 text-[#9A3F22]" />
                         </div>
                         <div className="min-w-0">
                           <p className="font-medium text-gray-900 truncate">{lodge.name}</p>
                           <p className="text-xs text-gray-500 truncate">
-                            {lodge.address?.city}, {lodge.address?.state} • Owner: {lodge.ownerName || 'N/A'}
+                            {lodge.address?.city}, {lodge.address?.state} • Owner: {lodge.owner?.fullName || 'N/A'}
                           </p>
                           <p className="text-xs text-gray-400">
                             Submitted: {format(new Date(lodge.createdAt), 'dd MMM yyyy')}
                           </p>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2 flex-shrink-0">
-                        <a
-                          href={`/lodge-approvals?id=${lodge._id}`}
-                          className="btn-primary text-sm px-3 py-1.5"
-                        >
-                          Review
-                        </a>
-                      </div>
+                      <a href="/lodge-approvals" className="btn-primary text-sm px-3 py-1.5 flex-shrink-0">
+                        Review
+                      </a>
                     </div>
                   </li>
                 ))}
@@ -208,11 +169,10 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* Payments Pending Verification */}
         <div className="card">
           <div className="card-header flex items-center justify-between">
             <h3 className="font-semibold text-gray-900 flex items-center gap-2">
-              <CreditCard className="w-5 h-5 text-orange-600" />
+              <CreditCard className="w-5 h-5 text-accent" />
               Payments Pending Verification
             </h3>
             <a href="/payment-verification" className="text-sm text-primary-600 hover:underline flex items-center gap-1">
@@ -222,7 +182,7 @@ export default function Dashboard() {
           <div className="card-body p-0">
             {recentPayments.length === 0 ? (
               <div className="p-6 text-center text-gray-500">
-                <CheckCircle className="w-12 h-12 mx-auto text-green-400 mb-2" />
+                <CheckCircle className="w-12 h-12 mx-auto text-primary-400 mb-2" />
                 <p>No payments pending verification</p>
               </div>
             ) : (
@@ -231,29 +191,24 @@ export default function Dashboard() {
                   <li key={payment._id} className="px-4 py-3 hover:bg-gray-50">
                     <div className="flex items-center justify-between gap-4">
                       <div className="flex items-center gap-3 flex-1 min-w-0">
-                        <div className="w-10 h-10 bg-orange-100 rounded-lg flex items-center justify-center flex-shrink-0">
-                          <CreditCard className="w-5 h-5 text-orange-600" />
+                        <div className="w-10 h-10 bg-accent-soft rounded-xl flex items-center justify-center flex-shrink-0">
+                          <CreditCard className="w-5 h-5 text-[#9A3F22]" />
                         </div>
                         <div className="min-w-0">
                           <p className="font-medium text-gray-900 truncate">
-                            {payment.bookingId?.customerName || payment.customerName || 'Unknown Guest'}
+                            {payment.customer?.fullName || 'Unknown Guest'}
                           </p>
                           <p className="text-xs text-gray-500 truncate">
-                            {payment.lodgeName || payment.lodgeId?.name || 'Unknown Lodge'} • ₹{payment.amount?.toLocaleString('en-IN') || '0'}
+                            {payment.lodge?.name || 'Unknown Lodge'} • ₹{payment.amount?.toLocaleString('en-IN') || '0'}
                           </p>
                           <p className="text-xs text-gray-400">
-                            Submitted: {format(new Date(payment.createdAt), 'dd MMM yyyy, hh:mm a')}
+                            Submitted: {format(new Date(payment.submittedAt || payment.createdAt), 'dd MMM yyyy, hh:mm a')}
                           </p>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2 flex-shrink-0">
-                        <a
-                          href={`/payment-verification?id=${payment._id}`}
-                          className="btn-primary text-sm px-3 py-1.5"
-                        >
-                          Verify
-                        </a>
-                      </div>
+                      <a href="/payment-verification" className="btn-primary text-sm px-3 py-1.5 flex-shrink-0">
+                        Verify
+                      </a>
                     </div>
                   </li>
                 ))}
@@ -263,7 +218,6 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* Platform Overview */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="card lg:col-span-2">
           <div className="card-header">
@@ -271,21 +225,21 @@ export default function Dashboard() {
           </div>
           <div className="card-body">
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <div className="p-4 bg-green-50 rounded-lg">
+              <div className="p-4 bg-primary-50 rounded-2xl">
                 <p className="text-sm text-gray-500">Active Lodges</p>
-                <p className="text-2xl font-bold text-green-700 mt-1">{stats.approvedLodges || 0}</p>
+                <p className="text-2xl font-bold text-primary-700 mt-1">{stats.approvedLodges || 0}</p>
               </div>
-              <div className="p-4 bg-yellow-50 rounded-lg">
+              <div className="p-4 bg-accent-soft rounded-2xl">
                 <p className="text-sm text-gray-500">Pending Review</p>
-                <p className="text-2xl font-bold text-yellow-700 mt-1">{stats.pendingLodges || 0}</p>
+                <p className="text-2xl font-bold text-[#9A3F22] mt-1">{stats.pendingLodges || 0}</p>
               </div>
-              <div className="p-4 bg-red-50 rounded-lg">
-                <p className="text-sm text-gray-500">Rejected</p>
-                <p className="text-2xl font-bold text-red-700 mt-1">{stats.rejectedLodges || 0}</p>
+              <div className="p-4 bg-[#FBE3DA] rounded-2xl">
+                <p className="text-sm text-gray-500">Open Complaints</p>
+                <p className="text-2xl font-bold text-[#8F3E25] mt-1">{stats.openComplaints || 0}</p>
               </div>
-              <div className="p-4 bg-gray-50 rounded-lg">
-                <p className="text-sm text-gray-500">Suspended</p>
-                <p className="text-2xl font-bold text-gray-700 mt-1">{stats.suspendedLodges || 0}</p>
+              <div className="p-4 bg-gray-50 rounded-2xl">
+                <p className="text-sm text-gray-500">Pending Settlements</p>
+                <p className="text-2xl font-bold text-primary-700 mt-1">{stats.pendingSettlements || 0}</p>
               </div>
             </div>
           </div>
@@ -297,20 +251,16 @@ export default function Dashboard() {
           </div>
           <div className="card-body space-y-2">
             <a href="/lodge-approvals" className="btn-outline w-full justify-start gap-3">
-              <Building2 className="w-5 h-5" />
-              Review Lodges
+              <Building2 className="w-5 h-5" /> Review Lodges
             </a>
             <a href="/payment-verification" className="btn-outline w-full justify-start gap-3">
-              <CreditCard className="w-5 h-5" />
-              Verify Payments
+              <CreditCard className="w-5 h-5" /> Verify Payments
             </a>
             <a href="/users" className="btn-outline w-full justify-start gap-3">
-              <Users className="w-5 h-5" />
-              Manage Users
+              <Users className="w-5 h-5" /> Manage Users
             </a>
             <a href="/settings" className="btn-outline w-full justify-start gap-3">
-              <Settings className="w-5 h-5" />
-              Platform Settings
+              <Settings className="w-5 h-5" /> Platform Settings
             </a>
           </div>
         </div>
