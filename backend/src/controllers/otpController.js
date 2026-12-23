@@ -58,12 +58,21 @@ const issueSession = async (user) => {
 const requestOtp = async (req, res) => {
   const phone = String(req.body.phone || '').trim();
   const purpose = req.body.purpose === 'register' ? 'register' : 'login';
+  const requestedRole = req.body.role ? String(req.body.role) : null;
   const user = await User.findOne({ phone });
 
   if (purpose === 'login') {
     if (!user) throw new NotFoundError(NOT_REGISTERED_MESSAGE);
     if (!user.isActive) {
       throw new ForbiddenError('This account is not active. Please contact support.');
+    }
+    // An app can ask for one role only (for example the lodge owner app).
+    if (requestedRole && user.role !== requestedRole) {
+      throw new ForbiddenError(
+        requestedRole === 'lodge_owner'
+          ? 'This mobile number is not registered as a lodge owner. Use the Yadadri Stay app if you are a customer.'
+          : 'This account is not allowed to use this app.'
+      );
     }
   } else if (user) {
     throw new ConflictError('This mobile number is already registered. Please log in.');
@@ -132,6 +141,7 @@ const verifyOtp = async (req, res) => {
   const phone = String(req.body.phone || '').trim();
   const code = String(req.body.code || '').trim();
   const purpose = req.body.purpose === 'register' ? 'register' : 'login';
+  const requestedRole = req.body.role ? String(req.body.role) : null;
 
   if (!/^\d{6}$/.test(code)) {
     throw new BadRequestError('Enter the 6 digit OTP.');
@@ -162,10 +172,19 @@ const verifyOtp = async (req, res) => {
     throw new BadRequestError(`Incorrect OTP. ${left} attempts left.`);
   }
 
+  let user = await User.findOne({ phone });
+
+  // Do not consume the code or create a session for the wrong app role.
+  if (purpose === 'login' && user && requestedRole && user.role !== requestedRole) {
+    throw new ForbiddenError(
+      requestedRole === 'lodge_owner'
+        ? 'This mobile number is not registered as a lodge owner. Use the Yadadri Stay app if you are a customer.'
+        : 'This account is not allowed to use this app.'
+    );
+  }
+
   otp.consumedAt = new Date();
   await otp.save();
-
-  let user = await User.findOne({ phone });
 
   if (purpose === 'register') {
     if (user) {

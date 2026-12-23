@@ -67,6 +67,29 @@ render deploys create srv-dcl3jdegekts73c8kmr0 --wait   # admin
 - The platform UPI setting was reset to blank. It was the test value
   `9876543211@upi`.
 
+## Lodge Owner Android app
+
+- Separate module: `android-app/owner-app`, app ID `com.yadadristay.owner`,
+  app name "Yadadri Stay Owner" (first version 1.0.0, version code 1).
+- Login: mobile number + OTP, only for accounts with role `lodge_owner`. The
+  backend `/api/auth/otp/request` and `/api/auth/otp/verify` accept an optional
+  `role` field. A wrong role gets 403 and no OTP is sent.
+- Screens: today's bookings (arrivals today and guests staying), all bookings,
+  check-in for confirmed bookings, check-out for checked-in guests.
+  Uses `GET /api/bookings/owner`, `POST /api/bookings/owner/:id/checkin`,
+  `POST /api/bookings/owner/:id/checkout`.
+- Booking alerts: the app checks `GET /api/notifications` every 20 seconds
+  while it is logged in and shows a local phone notification plus a banner
+  when a new booking notification arrives. This works while the app is running
+  in the foreground or background. Alerts when the app is fully closed need
+  Firebase push messaging (not set up yet).
+- Build: `cd android-app && ./gradlew.bat :owner-app:assembleRelease` and
+  `./gradlew.bat :owner-app:bundleRelease`. The APK is at
+  `android-app/owner-app/build/outputs/apk/release/owner-app-release.apk` and
+  the AAB is at `android-app/owner-app/build/outputs/bundle/release/owner-app-release.aab`.
+- Owner accounts: an owner must exist with role `lodge_owner` (Admin web ->
+  Users -> change role to Lodge Owner). The owner app has no registration.
+
 ## Still needed before real customers and real money
 
 1. Add real lodges, room categories and lodge owners (with real phone numbers

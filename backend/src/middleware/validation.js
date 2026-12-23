@@ -67,6 +67,10 @@ const rules = {
       .optional()
       .isIn(['login', 'register'])
       .withMessage('Invalid OTP purpose'),
+    body('role')
+      .optional()
+      .isIn(['customer', 'lodge_owner', 'super_admin'])
+      .withMessage('Invalid role'),
   ],
 
   otpVerify: [
@@ -80,6 +84,10 @@ const rules = {
       .optional()
       .isIn(['login', 'register'])
       .withMessage('Invalid OTP purpose'),
+    body('role')
+      .optional()
+      .isIn(['customer', 'lodge_owner', 'super_admin'])
+      .withMessage('Invalid role'),
     body('fullName')
       .if(body('purpose').equals('register'))
       .trim()

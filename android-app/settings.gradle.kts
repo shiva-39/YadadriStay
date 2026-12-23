@@ -21,3 +21,4 @@ rootProject.name = "YadadriStay"
 include(":app")
 include(":core")
 include(":ui")
+include(":owner-app")
