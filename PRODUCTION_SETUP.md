@@ -73,9 +73,10 @@ render deploys create srv-dcl3jdegekts73c8kmr0 --wait   # admin
 
 - Separate module: `android-app/owner-app`, app ID `com.yadadristay.owner`,
   app name "Yadadri Stay Owner" (version 1.0.1, version code 2).
-- Login: mobile number + OTP, only for accounts with role `lodge_owner`. The
-  backend `/api/auth/otp/request` and `/api/auth/otp/verify` accept a `role`
-  field. A wrong role gets 403 and no OTP is sent.
+- Login: mobile number + OTP for approved accounts with role `lodge_owner`,
+  and for the single platform `super_admin` account. The backend
+  `/api/auth/otp/request` and `/api/auth/otp/verify` accept a `role` field. A
+  wrong role gets 403 and no OTP is sent.
 - Sign up: the app has Log in and Sign up tabs. Sign up takes full name, mobile
   number and OTP with `purpose: register` and `role: lodge_owner`. The new
   owner waits with status `pending`. Login before approval shows the pending
@@ -114,6 +115,9 @@ render deploys create srv-dcl3jdegekts73c8kmr0 --wait   # admin
   A customer or owner number gets 403 and no OTP is sent. The backend also
   blocks all admin logins when the platform does not have exactly one active
   super admin account. The app refuses to keep a session for any other role.
+- The same super admin account can also log in to the customer app, owner app,
+  customer web, and owner web. In the owner app and owner web it can manage
+  lodges it creates. Admin-only actions still need the admin app or admin web.
 - Screens and admin APIs used:
   - Home: `GET /api/admin/dashboard` (stats, pending owner count and quick
     actions).

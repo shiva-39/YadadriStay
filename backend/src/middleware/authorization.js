@@ -18,7 +18,8 @@ const authorize = (...allowedRoles) => {
       });
     }
 
-    if (!allowedRoles.includes(req.user.role)) {
+    // The single platform admin can use the customer and owner routes too.
+    if (!allowedRoles.includes(req.user.role) && req.user.role !== 'super_admin') {
       return res.status(403).json({
         success: false,
         message: 'Insufficient permissions to access this resource',
@@ -48,7 +49,7 @@ const requireSuperAdmin = (req, res, next) => {
  * Check if user is lodge owner
  */
 const requireLodgeOwner = (req, res, next) => {
-  if (!req.user || req.user.role !== 'lodge_owner') {
+  if (!req.user || (req.user.role !== 'lodge_owner' && req.user.role !== 'super_admin')) {
     return res.status(403).json({
       success: false,
       message: 'Lodge owner access required',
@@ -62,7 +63,7 @@ const requireLodgeOwner = (req, res, next) => {
  * Check if user is customer
  */
 const requireCustomer = (req, res, next) => {
-  if (!req.user || req.user.role !== 'customer') {
+  if (!req.user || (req.user.role !== 'customer' && req.user.role !== 'super_admin')) {
     return res.status(403).json({
       success: false,
       message: 'Customer access required',

@@ -368,10 +368,12 @@ const checkAvailability = async (req, res) => {
 const createLodge = async (req, res) => {
   const owner = req.user;
 
-  // Check if owner is verified
-  const ownerProfile = await require('../models/LodgeOwner').findById(owner._id);
-  if (ownerProfile.verificationStatus !== 'approved') {
-    throw new ForbiddenError('Your account must be verified before creating lodges');
+  // The platform admin can create lodges without an owner approval record.
+  if (owner.role !== 'super_admin') {
+    const ownerProfile = await require('../models/LodgeOwner').findById(owner._id);
+    if (!ownerProfile || ownerProfile.verificationStatus !== 'approved') {
+      throw new ForbiddenError('Your account must be verified before creating lodges');
+    }
   }
 
   // Process uploaded images

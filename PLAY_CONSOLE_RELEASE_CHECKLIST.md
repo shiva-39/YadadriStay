@@ -11,7 +11,7 @@ signed with the release key and point to the production API:
 | App | Package ID | Version name | Version code | AAB path | Size | SHA-256 |
 | --- | --- | --- | --- | --- | --- | --- |
 | Yadadri Stay (customer) | `com.yadadristay` | 1.0.9 | 10 | `android-app/app/build/outputs/bundle/release/app-release.aab` | 18,805,843 bytes (17.93 MB) | `2abc4fad22aa887ba363b671519408d0ad21b366a0348b0e24ea2addeeef83a5` |
-| Yadadri Stay Owner | `com.yadadristay.owner` | 1.0.1 | 2 | `android-app/owner-app/build/outputs/bundle/release/owner-app-release.aab` | 10,450,030 bytes (9.97 MB) | `1768207a6b26dcc76d1dcb79242f85f5cd93b11010cd37a238e65ecbf0a5e6c3` |
+| Yadadri Stay Owner | `com.yadadristay.owner` | 1.0.1 | 2 | `android-app/owner-app/build/outputs/bundle/release/owner-app-release.aab` | 10,450,385 bytes (9.97 MB) | `872f6baec9f03459b857f1eddeecbbb1f886f5030fb260c2b3d1f3a2dcbfccc0` |
 | Yadadri Stay Admin | `com.yadadristay.admin` | 1.0.1 | 2 | `android-app/admin-app/build/outputs/bundle/release/admin-app-release.aab` | 10,484,543 bytes (10.00 MB) | `addf95ed6b0e5c209a384c81e3089ec97f42e041d49a68d1b897d2309ed84175` |
 
 Notes:
@@ -95,7 +95,7 @@ Yadadri Stay now uses Razorpay checkout for all online payments. Manual UPI QR a
 ### Yadadri Stay Owner 1.0.1 (version code 2)
 
 ```text
-New in Yadadri Stay Owner: sign up and wait for admin approval before you log in. Approved owners can see room and booking stats, add a lodge with a room type, and send it for approval. Suspended or rejected accounts log out at once with a clear message. Check-in, check-out and booking alerts stay in the app. Network timeouts are improved.
+New in Yadadri Stay Owner: sign up and wait for admin approval before you log in. Approved owners can see room and booking stats, add a lodge with a room type, and send it for approval. Suspended or rejected accounts log out at once with a clear message. Check-in, check-out and booking alerts stay in the app. Network timeouts are improved. The platform admin can also log in with the same account.
 ```
 
 ### Yadadri Stay Admin 1.0.1 (version code 2)

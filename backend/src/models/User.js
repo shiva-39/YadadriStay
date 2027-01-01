@@ -83,6 +83,12 @@ const userSchema = new mongoose.Schema(
     profileImage: {
       type: String,
     },
+    // Customer favorites live on the base user so the platform admin can save
+    // favorites in the customer app too.
+    favoriteLodges: [{
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Lodge',
+    }],
     address: {
       street: String,
       city: String,

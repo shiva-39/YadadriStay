@@ -108,8 +108,8 @@ lodgeOwnerSchema.virtual('lodges', {
   foreignField: 'owner',
 });
 
-// Method to get owner dashboard stats
-lodgeOwnerSchema.methods.getDashboardStats = async function () {
+/** Dashboard stats for a lodge owner id. Also used for the platform admin. */
+const getDashboardStatsFor = async (ownerId) => {
   const Lodge = mongoose.model('Lodge');
   const Booking = mongoose.model('Booking');
   const OfflineBooking = mongoose.model('OfflineBooking');
@@ -122,7 +122,7 @@ lodgeOwnerSchema.methods.getDashboardStats = async function () {
   tomorrow.setDate(tomorrow.getDate() + 1);
 
   // Get lodges count
-  const lodges = await Lodge.find({ owner: this._id });
+  const lodges = await Lodge.find({ owner: ownerId });
   const lodgeIds = lodges.map((l) => l._id);
 
   // Get today's arrivals (confirmed plus guests already checked in today)
@@ -185,7 +185,7 @@ lodgeOwnerSchema.methods.getDashboardStats = async function () {
       { $group: { _id: null, total: { $sum: '$amount' } } },
     ]),
     Settlement.aggregate([
-      { $match: { lodgeOwner: this._id, status: { $in: ['pending', 'processing'] } } },
+      { $match: { lodgeOwner: ownerId, status: { $in: ['pending', 'processing'] } } },
       { $group: { _id: null, total: { $sum: '$settlementAmount' } } },
     ]),
   ]);
@@ -204,6 +204,12 @@ lodgeOwnerSchema.methods.getDashboardStats = async function () {
     totalRevenue: revenueAgg[0]?.total || 0,
   };
 };
+
+lodgeOwnerSchema.methods.getDashboardStats = function () {
+  return getDashboardStatsFor(this._id);
+};
+
+lodgeOwnerSchema.statics.getDashboardStatsFor = getDashboardStatsFor;
 
 const LodgeOwner = User.discriminator('lodge_owner', lodgeOwnerSchema);
 

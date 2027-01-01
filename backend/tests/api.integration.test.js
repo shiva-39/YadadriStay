@@ -625,4 +625,93 @@ describe('Yadadri Stay production flows', () => {
     const usable = await api().get('/api/lodges/owner').set(authHeader(state.ownerToken));
     expect(usable.status).toBe(200);
   });
+
+  test('7. Super admin can use customer and owner apps with the same account', async () => {
+    // Admin logs into the customer app (no role in the request).
+    const customerLogin = await loginOtp('9000000009');
+    expect(customerLogin.status).toBe(200);
+    expect(customerLogin.body.data.user.role).toBe('super_admin');
+    const adminCustomerToken = customerLogin.body.data.accessToken;
+
+    const adminBookings = await api().get('/api/bookings').set(authHeader(adminCustomerToken));
+    expect(adminBookings.status).toBe(200);
+
+    const adminBooking = await api()
+      .post('/api/bookings')
+      .set(authHeader(adminCustomerToken))
+      .send({
+        lodgeId: state.lodgeId,
+        roomCategoryId: state.categoryId,
+        guests: { adults: 2, children: 0 },
+        rooms: 1,
+        checkInDate: datePlus(40),
+        checkOutDate: datePlus(42),
+      });
+    expect(adminBooking.status).toBe(201);
+    const savedAdminBooking = await Booking.findById(adminBooking.body.data.booking.id);
+    expect(String(savedAdminBooking.customer)).toBe(state.adminId);
+
+    const favAdd = await api()
+      .post(`/api/users/favorites/${state.lodgeId}`)
+      .set(authHeader(adminCustomerToken));
+    expect(favAdd.status).toBe(200);
+    expect(favAdd.body.data.isFavorite).toBe(true);
+    const favList = await api().get('/api/users/favorites').set(authHeader(adminCustomerToken));
+    expect(favList.status).toBe(200);
+    expect(favList.body.data.favorites.map((lodge) => String(lodge._id))).toContain(state.lodgeId);
+    const favRemove = await api()
+      .post(`/api/users/favorites/${state.lodgeId}`)
+      .set(authHeader(adminCustomerToken));
+    expect(favRemove.status).toBe(200);
+    expect(favRemove.body.data.isFavorite).toBe(false);
+
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+
+    // Admin logs into the owner app with the lodge_owner role request.
+    const ownerLogin = await loginOtp('9000000009', 'lodge_owner');
+    expect(ownerLogin.status).toBe(200);
+    expect(ownerLogin.body.data.user.role).toBe('super_admin');
+    const adminOwnerToken = ownerLogin.body.data.accessToken;
+
+    const stats = await api().get('/api/users/owner/stats').set(authHeader(adminOwnerToken));
+    expect(stats.status).toBe(200);
+    expect(stats.body.data.stats).toBeTruthy();
+    const ownerBookings = await api().get('/api/bookings/owner').set(authHeader(adminOwnerToken));
+    expect(ownerBookings.status).toBe(200);
+
+    const adminLodge = await api()
+      .post('/api/lodges/owner')
+      .set(authHeader(adminOwnerToken))
+      .send({
+        name: 'Admin Owned Lodge',
+        description: 'Created from the owner app by the platform admin',
+        address: {
+          street: 'Temple Road',
+          city: 'Yadagirigutta',
+          state: 'Telangana',
+          pincode: '508115',
+          coordinates: [78.9417, 17.0833],
+        },
+        contact: { phone: '9000000009' },
+      });
+    expect(adminLodge.status).toBe(201);
+    expect(String(adminLodge.body.data.lodge.owner)).toBe(state.adminId);
+
+    const adminRoom = await api()
+      .post('/api/rooms/owner')
+      .set(authHeader(adminOwnerToken))
+      .send({
+        lodgeId: adminLodge.body.data.lodge._id,
+        name: 'Admin Room',
+        type: 'double',
+        acType: 'ac',
+        capacity: { adults: 2, children: 0, maxOccupancy: 2 },
+        pricing: { basePrice: 900, weekendPrice: 1000 },
+        totalRooms: 2,
+      });
+    expect(adminRoom.status).toBe(201);
+
+    const adminDashboard = await api().get('/api/admin/dashboard').set(authHeader(state.adminToken));
+    expect(adminDashboard.status).toBe(200);
+  });
 });

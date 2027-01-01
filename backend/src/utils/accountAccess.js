@@ -48,12 +48,16 @@ const adminAccessError = async (user) => {
 
 /** Checks that the account role matches the app and the account may still use it. */
 const ensureLoginAllowed = async (user, appRole) => {
+  // The single platform admin can use all three apps with the same account.
+  if (user.role === 'super_admin') {
+    if (appRole === 'super_admin') {
+      const error = await adminAccessError(user);
+      if (error) throw error;
+    }
+    return;
+  }
   if (user.role !== appRole) {
     throw new ForbiddenError(wrongAppMessage(appRole));
-  }
-  if (appRole === 'super_admin') {
-    const error = await adminAccessError(user);
-    if (error) throw error;
   }
   if (appRole === 'lodge_owner') {
     const error = await ownerAccessError(user);

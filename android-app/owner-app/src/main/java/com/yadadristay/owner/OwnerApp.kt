@@ -217,7 +217,7 @@ private fun LoginScreen(state: OwnerUiState, vm: OwnerViewModel) {
             if (isRegister) {
                 "New lodge owner accounts go to the admin for approval. You can log in after the admin approves your account."
             } else {
-                "Only approved lodge owners can log in. New here? Tap Sign up."
+                "Only approved lodge owners and the platform admin can log in. New here? Tap Sign up."
             },
             fontSize = 12.sp,
             color = Color.Gray

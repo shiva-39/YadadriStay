@@ -408,7 +408,9 @@ const getOwnerLodges = async (req, res) => {
  */
 const getOwnerStats = async (req, res) => {
   const owner = await LodgeOwner.findById(req.user._id);
-  const stats = await owner.getDashboardStats();
+  const stats = owner
+    ? await owner.getDashboardStats()
+    : await LodgeOwner.getDashboardStatsFor(req.user._id);
 
   res.json({
     success: true,
@@ -716,18 +718,11 @@ const getFavorites = async (req, res) => {
   // The app needs the same lodge shape the listing endpoints return (pricing and
   // roomCategories drive the "per night" price), so populate the full document
   // instead of a narrow projection that leaves the card showing ₹0.
-  const customer = await Customer.findById(user._id).populate('favoriteLodges');
-  
-  if (!customer) {
-    return res.json({
-      success: true,
-      data: { favorites: [] },
-    });
-  }
+  const account = await User.findById(user._id).populate('favoriteLodges');
 
   res.json({
     success: true,
-    data: { favorites: customer.favoriteLodges || [] },
+    data: { favorites: account?.favoriteLodges || [] },
   });
 };
 
@@ -738,9 +733,9 @@ const toggleFavorite = async (req, res) => {
   const user = req.user;
   const { lodgeId } = req.params;
 
-  const customer = await Customer.findById(user._id);
-  if (!customer) {
-    throw new NotFoundError('Customer profile not found');
+  const account = await User.findById(user._id);
+  if (!account) {
+    throw new NotFoundError('Account not found');
   }
 
   const lodge = await Lodge.findById(lodgeId);
@@ -748,7 +743,7 @@ const toggleFavorite = async (req, res) => {
     throw new NotFoundError('Lodge not found');
   }
 
-  const favorites = customer.favoriteLodges || [];
+  const favorites = account.favoriteLodges || [];
   const index = favorites.findIndex((id) => id.toString() === lodgeId);
   let isFavorite = false;
 
@@ -760,8 +755,8 @@ const toggleFavorite = async (req, res) => {
     isFavorite = false;
   }
 
-  customer.favoriteLodges = favorites;
-  await customer.save();
+  account.favoriteLodges = favorites;
+  await account.save();
 
   res.json({
     success: true,

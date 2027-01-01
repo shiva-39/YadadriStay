@@ -70,7 +70,7 @@ class OwnerViewModel @Inject constructor(
 
     init {
         val user = tokenManager.getUser()
-        if (tokenManager.isLoggedIn() && user?.role == ROLE_OWNER) {
+        if (tokenManager.isLoggedIn() && user != null && isOwnerAppRole(user.role)) {
             _state.value = _state.value.copy(
                 checkingSession = false,
                 loggedIn = true,
@@ -231,8 +231,8 @@ class OwnerViewModel @Inject constructor(
             val data = body?.data
 
             if (response != null && response.isSuccessful && body?.success == true && data != null) {
-                if (data.user.role != ROLE_OWNER) {
-                    // Never keep a session for a customer or admin account.
+                if (!isOwnerAppRole(data.user.role)) {
+                    // Never keep a session for a customer account.
                     tokenManager.clearAuthData()
                     _state.value = _state.value.copy(
                         loading = false,
@@ -619,3 +619,6 @@ class OwnerViewModel @Inject constructor(
     private fun parseMillis(value: String): Long =
         runCatching { Instant.parse(value).toEpochMilli() }.getOrDefault(0L)
 }
+
+/** Lodge owners and the single platform admin can use the owner app. */
+private fun isOwnerAppRole(role: String?): Boolean = role == ROLE_OWNER || role == "super_admin"
