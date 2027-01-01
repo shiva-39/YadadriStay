@@ -224,11 +224,9 @@ const updateOfflineBooking = async (req, res) => {
     booking.guests.total = (Number(booking.guests.adults) || 0) + (Number(booking.guests.children) || 0);
   }
 
-  // If dates or rooms changed, need to update inventory
-  if (req.body.checkInDate || req.body.checkOutDate || req.body.rooms) {
-    // This would require complex inventory reconciliation
-    // For simplicity, we'll prevent date/room changes after creation
-    throw new BadRequestError('Cannot change dates or room count after creation');
+  // Allow decreasing room count after creation (cannot increase)
+  if (req.body.rooms && req.body.rooms >= 1 && req.body.rooms <= booking.rooms) {
+    booking.rooms = req.body.rooms;
   }
 
   await booking.save();
@@ -249,6 +247,57 @@ const updateOfflineBooking = async (req, res) => {
   res.json({
     success: true,
     message: 'Offline booking updated successfully',
+    data: { booking },
+  });
+};
+
+/**
+ * Mark offline booking as paid (customer arrived and paid rest amount)
+ */
+const markOfflineBookingPaid = async (req, res) => {
+  const { id } = req.params;
+
+  const lodges = await Lodge.find({ owner: req.user._id }).distinct('_id');
+  const booking = await OfflineBooking.findOne({ _id: id, lodge: { $in: lodges } });
+
+  if (!booking) {
+    throw new NotFoundError('Offline booking not found');
+  }
+
+  // Only allow marking as paid if booking is confirmed or checked_in
+  if (!['confirmed', 'checked_in'].includes(booking.status)) {
+    throw new BadRequestError('Cannot mark booking as paid in current status');
+  }
+
+  // Mark full payment received
+  booking.payment.status = 'paid';
+  booking.payment.paidAmount = booking.payment.totalAmount || 0;
+  booking.payment.paymentDate = new Date();
+  booking.payment.collectedBy = req.user._id;
+
+  // Change status to checked_in
+  booking.status = 'checked_in';
+  booking.checkIn.checkedInAt = new Date();
+  booking.checkIn.checkedInBy = req.user._id;
+
+  await booking.save();
+
+  await ActivityLog.log({
+    user: req.user._id,
+    userRole: req.user.role,
+    userName: req.user.fullName,
+    action: 'mark_offline_booking_paid',
+    actionCategory: 'booking',
+    entityType: 'offline_booking',
+    entityId: booking._id,
+    entityName: booking.bookingId,
+    description: `Marked offline booking ${booking.bookingId} as paid and checked in`,
+    ip: req.ip,
+  });
+
+  res.json({
+    success: true,
+    message: 'Offline booking marked as paid and checked in',
     data: { booking },
   });
 };

@@ -68,4 +68,11 @@ router.post('/:id/checkout', authenticate, requireLodgeOwner, catchAsync(offline
  */
 router.post('/:id/payment', authenticate, requireLodgeOwner, catchAsync(offlineBookingController.recordPayment));
 
+/**
+ * @route POST /api/offline-bookings/:id/mark-paid
+ * @desc Mark offline booking as paid (customer arrived, paid rest amount)
+ * @access Private (Lodge Owner)
+ */
+router.post('/:id/mark-paid', authenticate, requireLodgeOwner, catchAsync(offlineBookingController.markOfflineBookingPaid));
+
 module.exports = router;

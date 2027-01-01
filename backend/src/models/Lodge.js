@@ -70,6 +70,7 @@ const lodgeSchema = new mongoose.Schema(
         },
       },
       landmark: String,
+      googleMapsLink: String,
       distanceFromTemple: {
         type: Number, // in kilometers
         min: 0,

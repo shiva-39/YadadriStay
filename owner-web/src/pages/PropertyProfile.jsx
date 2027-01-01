@@ -49,6 +49,7 @@ const initialFormData = {
     pincode: '',
     coordinates: [0, 0],
     landmark: '',
+    googleMapsLink: '',
     distanceFromTemple: 0,
   },
   contact: {
@@ -564,6 +565,20 @@ export default function PropertyProfile() {
                   placeholder="0.5"
                   step="0.1"
                   min="0"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="googleMapsLink" className="label">Google Maps Link</label>
+                <input
+                  type="text"
+                  id="googleMapsLink"
+                  name="address.googleMapsLink"
+                  value={formData.address.googleMapsLink}
+                  onChange={handleChange}
+                  className="input-field"
+                  placeholder="https://goo.gl/maps/..."
                 />
               </div>
             </div>

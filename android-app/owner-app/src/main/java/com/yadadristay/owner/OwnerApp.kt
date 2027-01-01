@@ -484,6 +484,7 @@ private fun AddLodgeScreen(state: OwnerUiState, vm: OwnerViewModel, onClose: () 
     var roomName by remember { mutableStateOf("") }
     var price by remember { mutableStateOf("") }
     var totalRooms by remember { mutableStateOf("1") }
+    var googleMapsLink by remember { mutableStateOf("") }
     var imageUri by remember { mutableStateOf<Uri?>(null) }
 
     val photoPicker = rememberLauncherForActivityResult(
@@ -564,6 +565,14 @@ private fun AddLodgeScreen(state: OwnerUiState, vm: OwnerViewModel, onClose: () 
             maxLines = 3,
             modifier = Modifier.fillMaxWidth()
         )
+        OutlinedTextField(
+            value = googleMapsLink,
+            onValueChange = { googleMapsLink = it },
+            label = { Text("Google Maps link") },
+            enabled = !state.addingLodge,
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
 
         Text("First room type", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = BrandGreen)
         OutlinedTextField(
@@ -615,6 +624,7 @@ private fun AddLodgeScreen(state: OwnerUiState, vm: OwnerViewModel, onClose: () 
                     pincode = pincode,
                     phone = phone,
                     description = description,
+                    googleMapsLink = googleMapsLink,
                     roomName = roomName,
                     roomPrice = price,
                     totalRooms = totalRooms,

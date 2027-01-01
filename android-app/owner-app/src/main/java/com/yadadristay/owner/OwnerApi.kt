@@ -166,7 +166,8 @@ data class OwnerLodgeAddress(
     @Json(name = "state") val state: String = "Telangana",
     @Json(name = "pincode") val pincode: String,
     @Json(name = "coordinates") val coordinates: List<Double> = listOf(78.9417, 17.0833),
-    @Json(name = "distanceFromTemple") val distanceFromTemple: Double = 1.0
+    @Json(name = "distanceFromTemple") val distanceFromTemple: Double = 1.0,
+    @Json(name = "googleMapsLink") val googleMapsLink: String = ""
 )
 
 data class OwnerLodgeContact(

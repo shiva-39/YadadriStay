@@ -447,6 +447,7 @@ class OwnerViewModel @Inject constructor(
         pincode: String,
         phone: String,
         description: String,
+        googleMapsLink: String = "",
         roomName: String,
         roomPrice: String,
         totalRooms: String,
@@ -489,7 +490,8 @@ class OwnerViewModel @Inject constructor(
                         address = OwnerLodgeAddress(
                             street = cleanStreet,
                             city = cleanCity,
-                            pincode = cleanPin
+                            pincode = cleanPin,
+                            googleMapsLink = googleMapsLink.trim()
                         ),
                         contact = OwnerLodgeContact(phone = cleanPhone)
                     )
