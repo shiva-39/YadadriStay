@@ -31,11 +31,11 @@ const toE164 = (phone) => {
  */
 const readBlockReason = async (messageId, apiKey, baseUrl) => {
   const headers = { 'x-api-key': apiKey };
-  await new Promise((resolve) => setTimeout(resolve, 1500));
+  await new Promise((resolve) => setTimeout(resolve, 1000));
 
   const status = await axios.get(`${baseUrl}/v3/messages/${messageId}`, {
     headers,
-    timeout: 10000,
+    timeout: 4000,
   });
   const state = status.data?.data?.status;
   if (!state || !['BLOCKED', 'FAILED', 'CANCELLED'].includes(state)) {
@@ -46,7 +46,7 @@ const readBlockReason = async (messageId, apiKey, baseUrl) => {
   try {
     const activities = await axios.get(`${baseUrl}/v3/messages/${messageId}/activities`, {
       headers,
-      timeout: 10000,
+      timeout: 3000,
     });
     const list = activities.data?.data?.activities || [];
     const blocked = list.find((entry) => entry.reason || entry.reason_code);
@@ -86,7 +86,7 @@ const sendOtp = async (phone, code) => {
           'x-api-key': apiKey,
           'Content-Type': 'application/json',
         },
-        timeout: 20000,
+        timeout: 15000,
       }
     );
     const messageId = response.data?.data?.recipients?.[0]?.message_id;
