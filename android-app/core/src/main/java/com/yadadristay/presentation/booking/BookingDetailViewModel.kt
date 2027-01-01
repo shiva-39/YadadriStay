@@ -104,5 +104,5 @@ data class BookingDetailUiModel(
 ) {
     /** The advance is not paid yet, so the user can still complete the payment. */
     val needsPayment: Boolean
-        get() = status == BookingStatus.PENDING_PAYMENT || status == BookingStatus.PENDING_VERIFICATION
+        get() = status == BookingStatus.PENDING_PAYMENT
 }

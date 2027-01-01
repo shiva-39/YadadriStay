@@ -60,8 +60,8 @@ const statCards = [
     bgColor: 'bg-accent-soft',
   },
   {
-    name: 'Pending Verification',
-    key: 'pendingPaymentVerification',
+    name: 'Pending Payments',
+    key: 'pendingPayments',
     icon: AlertCircle,
     color: 'bg-[#D97706]',
     bgColor: 'bg-[#FFF4E5]',
@@ -326,7 +326,6 @@ export default function Dashboard() {
                             <span className={`badge ${
                               booking.status === 'confirmed' ? 'badge-success' :
                               booking.status === 'pending_payment' ? 'badge-warning' :
-                              booking.status === 'pending_verification' ? 'badge-info' :
                               booking.status === 'completed' ? 'badge-gray' :
                               'badge-danger'
                             }`}>

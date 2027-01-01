@@ -1,15 +1,19 @@
 /**
  * OTP Controller
- * Mobile number and OTP login, plus OTP based registration for customers.
- * A customer never needs a password.
+ * Mobile number and OTP login, plus OTP based sign up for customers and lodge owners.
+ * A customer or lodge owner never needs a password.
+ * Admin accounts cannot sign up. Only the single admin account can log in to the admin app.
  */
 
+const crypto = require('crypto');
 const User = require('../models/User');
+const LodgeOwner = require('../models/LodgeOwner');
 const Otp = require('../models/Otp');
 const ActivityLog = require('../models/ActivityLog');
 const Notification = require('../models/Notification');
 const { generateTokens } = require('../middleware/auth');
 const sms = require('../services/smsService');
+const { ownerAccessError, ensureLoginAllowed } = require('../utils/accountAccess');
 const {
   BadRequestError,
   NotFoundError,
@@ -22,6 +26,7 @@ const {
 const COOLDOWN_SECONDS = Number(process.env.OTP_RESEND_SECONDS) || 30;
 const MAX_PER_HOUR = Number(process.env.OTP_MAX_PER_HOUR) || 5;
 const NOT_REGISTERED_MESSAGE = 'This mobile number is not registered. Please register first.';
+const ALLOWED_REGISTER_ROLES = ['customer', 'lodge_owner'];
 
 const isDevMode = () => process.env.SMS_DEV_MODE === 'true';
 
@@ -58,24 +63,35 @@ const issueSession = async (user) => {
 const requestOtp = async (req, res) => {
   const phone = String(req.body.phone || '').trim();
   const purpose = req.body.purpose === 'register' ? 'register' : 'login';
-  const requestedRole = req.body.role ? String(req.body.role) : null;
+  const rawRole = req.body.role ? String(req.body.role) : null;
   const user = await User.findOne({ phone });
 
-  if (purpose === 'login') {
+  if (purpose === 'register') {
+    const registerRole = rawRole || 'customer';
+    if (!ALLOWED_REGISTER_ROLES.includes(registerRole)) {
+      throw new ForbiddenError('Admin accounts cannot be created from the app.');
+    }
+    if (user) {
+      if (registerRole === 'lodge_owner' && user.role === 'lodge_owner') {
+        const block = await ownerAccessError(user);
+        if (block) throw block;
+        throw new ConflictError('This mobile number is already registered as a lodge owner. Please log in.');
+      }
+      if (registerRole === 'lodge_owner' && user.role === 'customer') {
+        throw new ConflictError('This mobile number is already registered as a customer. Use the Yadadri Stay app to book rooms.');
+      }
+      if (registerRole === 'customer' && user.role === 'lodge_owner') {
+        throw new ConflictError('This mobile number is already registered as a lodge owner. Use the Yadadri Stay Owner app.');
+      }
+      throw new ConflictError('This mobile number is already registered. Please log in.');
+    }
+  } else {
     if (!user) throw new NotFoundError(NOT_REGISTERED_MESSAGE);
     if (!user.isActive) {
       throw new ForbiddenError('This account is not active. Please contact support.');
     }
-    // An app can ask for one role only (for example the lodge owner app).
-    if (requestedRole && user.role !== requestedRole) {
-      throw new ForbiddenError(
-        requestedRole === 'lodge_owner'
-          ? 'This mobile number is not registered as a lodge owner. Use the Yadadri Stay app if you are a customer.'
-          : 'This account is not allowed to use this app.'
-      );
-    }
-  } else if (user) {
-    throw new ConflictError('This mobile number is already registered. Please log in.');
+    // Each app logs in with its own role. No role means the customer app.
+    await ensureLoginAllowed(user, rawRole || 'customer');
   }
 
   // One code at a time, and only so many per hour.
@@ -135,16 +151,23 @@ const requestOtp = async (req, res) => {
 
 /**
  * POST /api/auth/otp/verify
- * Checks the code and logs the customer in. With purpose=register it creates the account first.
+ * Checks the code and logs the user in.
+ * With purpose=register it creates the account first.
+ * A lodge owner sign up creates a pending account for the admin to approve.
  */
 const verifyOtp = async (req, res) => {
   const phone = String(req.body.phone || '').trim();
   const code = String(req.body.code || '').trim();
   const purpose = req.body.purpose === 'register' ? 'register' : 'login';
-  const requestedRole = req.body.role ? String(req.body.role) : null;
+  const rawRole = req.body.role ? String(req.body.role) : null;
+  const registerRole = rawRole || 'customer';
 
   if (!/^\d{6}$/.test(code)) {
     throw new BadRequestError('Enter the 6 digit OTP.');
+  }
+
+  if (purpose === 'register' && !ALLOWED_REGISTER_ROLES.includes(registerRole)) {
+    throw new ForbiddenError('Admin accounts cannot be created from the app.');
   }
 
   const fullName = String(req.body.fullName || '').trim();
@@ -175,21 +198,77 @@ const verifyOtp = async (req, res) => {
   let user = await User.findOne({ phone });
 
   // Do not consume the code or create a session for the wrong app role.
-  if (purpose === 'login' && user && requestedRole && user.role !== requestedRole) {
-    throw new ForbiddenError(
-      requestedRole === 'lodge_owner'
-        ? 'This mobile number is not registered as a lodge owner. Use the Yadadri Stay app if you are a customer.'
-        : 'This account is not allowed to use this app.'
-    );
+  if (purpose === 'register') {
+    if (user) {
+      if (registerRole === 'lodge_owner' && user.role === 'customer') {
+        throw new ConflictError('This mobile number is already registered as a customer. Use the Yadadri Stay app to book rooms.');
+      }
+      if (registerRole === 'customer' && user.role === 'lodge_owner') {
+        throw new ConflictError('This mobile number is already registered as a lodge owner. Use the Yadadri Stay Owner app.');
+      }
+      throw new ConflictError('This mobile number is already registered. Please log in.');
+    }
+  } else {
+    if (!user) throw new NotFoundError(NOT_REGISTERED_MESSAGE);
+    if (!user.isActive) {
+      throw new ForbiddenError('This account is not active. Please contact support.');
+    }
+    await ensureLoginAllowed(user, rawRole || 'customer');
   }
 
   otp.consumedAt = new Date();
   await otp.save();
 
   if (purpose === 'register') {
-    if (user) {
-      throw new ConflictError('This mobile number is already registered. Please log in.');
+    if (registerRole === 'lodge_owner') {
+      // Owners log in with an OTP. The random password only fills the required field.
+      user = await User.create({
+        phone,
+        fullName,
+        role: 'lodge_owner',
+        isVerified: true,
+        password: crypto.randomBytes(24).toString('hex'),
+      });
+      const ownerProfile = await LodgeOwner.findById(user._id);
+      if (ownerProfile) {
+        ownerProfile.verificationStatus = 'pending';
+        await ownerProfile.save();
+      }
+
+      await Notification.createNotification({
+        user: user._id,
+        type: 'system_announcement',
+        title: 'Request sent for approval',
+        message: 'Your lodge owner account request is sent to the admin for approval. You can log in after the admin approves your account.',
+        priority: 'normal',
+      });
+
+      const admins = await User.find({ role: 'super_admin', isActive: true });
+      for (const admin of admins) {
+        await Notification.createNotification({
+          user: admin._id,
+          type: 'system_announcement',
+          title: 'New lodge owner request',
+          message: `${fullName} (${phone}) asked for a lodge owner account. Review it in Owner approvals.`,
+          priority: 'high',
+        });
+      }
+
+      await ActivityLog.logAuth(user, 'owner_signup', true, {
+        ip: req.ip,
+        userAgent: req.get('user-agent'),
+      });
+
+      return res.status(201).json({
+        success: true,
+        message: 'Registration sent for admin approval',
+        data: {
+          user: publicUser(user),
+          pendingApproval: true,
+        },
+      });
     }
+
     user = await User.create({
       phone,
       fullName,
@@ -205,10 +284,6 @@ const verifyOtp = async (req, res) => {
       priority: 'normal',
     });
   } else {
-    if (!user) throw new NotFoundError(NOT_REGISTERED_MESSAGE);
-    if (!user.isActive) {
-      throw new ForbiddenError('This account is not active. Please contact support.');
-    }
     user.isVerified = true;
   }
 

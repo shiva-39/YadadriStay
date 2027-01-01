@@ -56,7 +56,7 @@ const expireOne = async (candidate, io) => {
   );
 
   // Close the unpaid payment so it cannot be used later.
-  if (payment && ['awaiting_payment', 'payment_submitted', 'pending_verification'].includes(payment.status)) {
+  if (payment && payment.status === 'awaiting_payment') {
     payment.status = 'expired';
     if (payment.verification) {
       payment.verification.verificationNotes = 'Booking expired: advance payment was not completed within 10 minutes';

@@ -22,7 +22,7 @@ const statCards = [
   { name: 'Total Owners', key: 'totalOwners', icon: Users, color: 'bg-primary-500', bgColor: 'bg-primary-100' },
   { name: 'Total Customers', key: 'totalCustomers', icon: Users, color: 'bg-primary-400', bgColor: 'bg-primary-50' },
   { name: 'Total Bookings', key: 'totalBookings', icon: Clock, color: 'bg-primary-700', bgColor: 'bg-primary-50' },
-  { name: 'Pending Payments', key: 'pendingPayments', icon: CreditCard, color: 'bg-accent', bgColor: 'bg-accent-soft' },
+  { name: 'Failed Payments', key: 'failedPayments', icon: CreditCard, color: 'bg-accent', bgColor: 'bg-accent-soft' },
   { name: 'Total Revenue', key: 'totalRevenue', icon: TrendingUp, color: 'bg-primary-800', bgColor: 'bg-primary-100' },
   { name: 'Pending Settlements', key: 'pendingSettlements', icon: CreditCard, color: 'bg-[#B4502F]', bgColor: 'bg-accent-soft' },
 ];
@@ -40,7 +40,7 @@ export default function Dashboard() {
       const [dashRes, lodgesRes, paymentsRes] = await Promise.all([
         api.get('/admin/dashboard'),
         api.get('/admin/lodges', { params: { status: 'pending_approval', limit: 5 } }),
-        api.get('/admin/payments/pending', { params: { limit: 5 } }),
+        api.get('/admin/payments', { params: { limit: 5 } }),
       ]);
 
       const data = dashRes.data.data || {};
@@ -53,7 +53,7 @@ export default function Dashboard() {
         totalCustomers: s.users?.customers || 0,
         totalBookings: s.bookings?.total || 0,
         confirmedBookings: s.bookings?.confirmed || 0,
-        pendingPayments: s.payments?.pendingVerification || 0,
+        failedPayments: s.payments?.failed || 0,
         totalRevenue: s.payments?.totalRevenue || 0,
         pendingSettlements: s.settlements?.pending || 0,
         openComplaints: s.complaints?.open || 0,
@@ -173,9 +173,9 @@ export default function Dashboard() {
           <div className="card-header flex items-center justify-between">
             <h3 className="font-semibold text-gray-900 flex items-center gap-2">
               <CreditCard className="w-5 h-5 text-accent" />
-              Payments Pending Verification
+              Recent Payments
             </h3>
-            <a href="/payment-verification" className="text-sm text-primary-600 hover:underline flex items-center gap-1">
+            <a href="/payments" className="text-sm text-primary-600 hover:underline flex items-center gap-1">
               View all <ChevronRight className="w-4 h-4" />
             </a>
           </div>
@@ -183,7 +183,7 @@ export default function Dashboard() {
             {recentPayments.length === 0 ? (
               <div className="p-6 text-center text-gray-500">
                 <CheckCircle className="w-12 h-12 mx-auto text-primary-400 mb-2" />
-                <p>No payments pending verification</p>
+                <p>No payments yet</p>
               </div>
             ) : (
               <ul className="divide-y divide-gray-100">
@@ -202,12 +202,12 @@ export default function Dashboard() {
                             {payment.lodge?.name || 'Unknown Lodge'} • ₹{payment.amount?.toLocaleString('en-IN') || '0'}
                           </p>
                           <p className="text-xs text-gray-400">
-                            Submitted: {format(new Date(payment.submittedAt || payment.createdAt), 'dd MMM yyyy, hh:mm a')}
+                            {format(new Date(payment.createdAt), 'dd MMM yyyy, hh:mm a')} • {String(payment.status || '').replace(/_/g, ' ')}
                           </p>
                         </div>
                       </div>
-                      <a href="/payment-verification" className="btn-primary text-sm px-3 py-1.5 flex-shrink-0">
-                        Verify
+                      <a href="/payments" className="btn-primary text-sm px-3 py-1.5 flex-shrink-0">
+                        View
                       </a>
                     </div>
                   </li>
@@ -253,8 +253,11 @@ export default function Dashboard() {
             <a href="/lodge-approvals" className="btn-outline w-full justify-start gap-3">
               <Building2 className="w-5 h-5" /> Review Lodges
             </a>
-            <a href="/payment-verification" className="btn-outline w-full justify-start gap-3">
-              <CreditCard className="w-5 h-5" /> Verify Payments
+            <a href="/owner-approvals" className="btn-outline w-full justify-start gap-3">
+              <Users className="w-5 h-5" /> Review Owners
+            </a>
+            <a href="/payments" className="btn-outline w-full justify-start gap-3">
+              <CreditCard className="w-5 h-5" /> View Payments
             </a>
             <a href="/users" className="btn-outline w-full justify-start gap-3">
               <Users className="w-5 h-5" /> Manage Users

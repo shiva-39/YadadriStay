@@ -9,6 +9,7 @@ const LodgeOwner = require('../models/LodgeOwner');
 const ActivityLog = require('../models/ActivityLog');
 const Notification = require('../models/Notification');
 const { generateTokens, verifyRefreshToken } = require('../middleware/auth');
+const { ensureLoginAllowed } = require('../utils/accountAccess');
 const { UnauthorizedError, ConflictError, NotFoundError, BadRequestError } = require('../utils/errors');
 
 /**
@@ -158,6 +159,9 @@ const refreshToken = async (req, res) => {
       throw new UnauthorizedError('Invalid refresh token');
     }
 
+    // The account may have been suspended, rejected or changed role since login.
+    await ensureLoginAllowed(user, user.role);
+
     // Check if refresh token matches
     if (user.refreshToken !== token) {
       throw new UnauthorizedError('Invalid refresh token');
@@ -250,7 +254,6 @@ const getMe = async (req, res) => {
         gstNumber: owner.gstNumber,
         panNumber: owner.panNumber,
         bankDetails: owner.bankDetails,
-        upiId: owner.upiId,
         verificationStatus: owner.verificationStatus,
         commissionRate: owner.commissionRate,
         settlementCycle: owner.settlementCycle,

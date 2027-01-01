@@ -344,45 +344,6 @@ const rules = {
   ],
 
   // Payment
-  submitPayment: [
-    body('bookingId').isMongoId().withMessage('Invalid booking ID'),
-    body('transactionId')
-      .optional({ nullable: true })
-      .trim()
-      .isLength({ min: 10, max: 50 })
-      .withMessage('Invalid transaction reference'),
-    body('upi.transactionRef')
-      .optional({ nullable: true })
-      .trim()
-      .isLength({ min: 10, max: 50 })
-      .withMessage('Invalid transaction reference'),
-    body('upi.transactionDate')
-      .optional()
-      .isISO8601()
-      .withMessage('Invalid transaction date'),
-    body('upi.payerName')
-      .optional()
-      .trim()
-      .isLength({ max: 100 })
-      .withMessage('Payer name too long'),
-  ],
-
-  verifyPayment: [
-    body('action')
-      .isIn(['approve', 'reject'])
-      .withMessage('Action must be approve or reject'),
-    body('notes')
-      .optional()
-      .trim()
-      .isLength({ max: 500 })
-      .withMessage('Notes cannot exceed 500 characters'),
-    body('rejectionReason')
-      .optional()
-      .trim()
-      .isLength({ max: 500 })
-      .withMessage('Rejection reason cannot exceed 500 characters'),
-  ],
-
   // Review
   createReview: [
     body('bookingId').isMongoId().withMessage('Invalid booking ID'),

@@ -36,9 +36,11 @@ Set on the Render service:
 - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`
 - `SENT_API_KEY`, `SENT_OTP_TEMPLATE_ID`, `SENT_OTP_TEMPLATE_PARAM` (no
   `SMS_DEV_MODE` in production)
+- `OTP_TTL_SECONDS`, `OTP_RESEND_SECONDS`, `OTP_MAX_PER_HOUR`
 - `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`
-  (currently TEST mode keys)
+  (currently TEST mode keys). Razorpay is the only payment method.
 - `ADMIN_DASHBOARD_URL`, `OWNER_DASHBOARD_URL`, `CUSTOMER_WEB_URL`
+- Required production values also listed in `backend/.env.example`.
 - `RATE_LIMIT_MAX_REQUESTS=300`, `AUTH_RATE_LIMIT_MAX_REQUESTS=50`,
   `DISABLE_RATE_LIMIT=false`
 
@@ -70,14 +72,21 @@ render deploys create srv-dcl3jdegekts73c8kmr0 --wait   # admin
 ## Lodge Owner Android app
 
 - Separate module: `android-app/owner-app`, app ID `com.yadadristay.owner`,
-  app name "Yadadri Stay Owner" (first version 1.0.0, version code 1).
+  app name "Yadadri Stay Owner" (version 1.0.1, version code 2).
 - Login: mobile number + OTP, only for accounts with role `lodge_owner`. The
-  backend `/api/auth/otp/request` and `/api/auth/otp/verify` accept an optional
-  `role` field. A wrong role gets 403 and no OTP is sent.
-- Screens: today's bookings (arrivals today and guests staying), all bookings,
-  check-in for confirmed bookings, check-out for checked-in guests.
-  Uses `GET /api/bookings/owner`, `POST /api/bookings/owner/:id/checkin`,
-  `POST /api/bookings/owner/:id/checkout`.
+  backend `/api/auth/otp/request` and `/api/auth/otp/verify` accept a `role`
+  field. A wrong role gets 403 and no OTP is sent.
+- Sign up: the app has Log in and Sign up tabs. Sign up takes full name, mobile
+  number and OTP with `purpose: register` and `role: lodge_owner`. The new
+  owner waits with status `pending`. Login before approval shows the pending
+  message (`OWNER_PENDING_APPROVAL`) and sends no OTP. Rejected and suspended
+  owners also get a clear message.
+- Screens: dashboard summary (rooms occupied and available today, arrivals
+  today, upcoming 7 days, total bookings, total rooms) from
+  `GET /api/users/owner/stats`, today's bookings (arrivals today and guests
+  staying), all bookings, check-in for confirmed bookings, check-out for
+  checked-in guests. Uses `GET /api/bookings/owner`,
+  `POST /api/bookings/owner/:id/checkin`, `POST /api/bookings/owner/:id/checkout`.
 - Booking alerts: the app checks `GET /api/notifications` every 20 seconds
   while it is logged in and shows a local phone notification plus a banner
   when a new booking notification arrives. This works while the app is running
@@ -87,25 +96,75 @@ render deploys create srv-dcl3jdegekts73c8kmr0 --wait   # admin
   `./gradlew.bat :owner-app:bundleRelease`. The APK is at
   `android-app/owner-app/build/outputs/apk/release/owner-app-release.apk` and
   the AAB is at `android-app/owner-app/build/outputs/bundle/release/owner-app-release.aab`.
-- Owner accounts: an owner must exist with role `lodge_owner` (Admin web ->
-  Users -> change role to Lodge Owner). The owner app has no registration.
+- Owner approval: the admin reviews new owner requests in the Admin app ->
+  Owners tab, then approves, rejects or suspends. The admin can also change a
+  customer to lodge owner in Users; that owner starts as pending approval.
+  Approved owners can add lodges and use the owner app. If an owner is
+  suspended, rejected or deactivated, or the role changes, live access tokens
+  and refresh tokens stop working at once. The owner app logs out and shows
+  the reason.
+
+## Admin Android app
+
+- Separate module: `android-app/admin-app`, app ID `com.yadadristay.admin`,
+  app name "Yadadri Stay Admin" (version 1.0.1, version code 2).
+- Login: mobile number + OTP, only for the single account with role
+  `super_admin`. There is no admin sign up. The backend
+  `/api/auth/otp/request` and `/api/auth/otp/verify` get `role: super_admin`.
+  A customer or owner number gets 403 and no OTP is sent. The backend also
+  blocks all admin logins when the platform does not have exactly one active
+  super admin account. The app refuses to keep a session for any other role.
+- Screens and admin APIs used:
+  - Home: `GET /api/admin/dashboard` (stats, pending owner count and quick
+    actions).
+  - Owners: `GET /api/admin/owners`, `PUT /api/admin/owners/:id/verification`
+    (approve with optional notes, reject or suspend with a required reason).
+    Filters: All, Pending, Approved, Rejected, Suspended.
+- Owner approval: the admin cannot create owners from the owner app side;
+  owner requests come from the Owner app sign up and wait in the Owners tab.
+  - Lodges: `GET /api/admin/lodges`, `PUT /api/admin/lodges/:id/approve`,
+    `PUT /api/admin/lodges/:id/reject`, `PUT /api/admin/lodges/:id/status`
+    (suspend). Filters: All, Pending, Approved, Rejected, Suspended.
+  - Payments: `GET /api/admin/payments` (read-only transactions list with
+    Razorpay order ID, payment ID, status and booking reference; no manual
+    approve/reject).
+  - Users: `GET /api/admin/users` (search and role filter),
+    `PUT /api/admin/users/:id` (activate/deactivate, change role between
+    customer and lodge owner). Super admin accounts are never listed.
+  - Settings: `GET /api/settings`, `PUT /api/settings` (business name only;
+    Razorpay keys, commissions and other settings stay on the Admin web).
+- Build: `cd android-app && ./gradlew.bat :admin-app:assembleRelease` and
+  `./gradlew.bat :admin-app:bundleRelease`. The APK is at
+  `android-app/admin-app/build/outputs/apk/release/admin-app-release.apk` and
+  the AAB is at
+  `android-app/admin-app/build/outputs/bundle/release/admin-app-release.aab`.
+- Debug builds can point at a local backend with
+  `-PapiBaseUrl=http://127.0.0.1:5000/api/` and `adb reverse tcp:5000 tcp:5000`,
+  the same way as the owner app.
 
 ## Still needed before real customers and real money
 
 1. Add real lodges, room categories and lodge owners (with real phone numbers
-   and real UPI IDs) through the admin web. The app lists no lodges until then.
-2. Set a real platform UPI ID in Admin web -> Settings -> UPI (or `UPI_VPA` on
-   Render). It is blank now, so manual UPI payments have no payee yet.
-3. Razorpay is in TEST mode. Real-time online payments need LIVE keys from the
+   and bank details) through the admin web. The app lists no lodges until then.
+2. Razorpay is in TEST mode. Real online payments need LIVE keys from the
    Razorpay dashboard (KYC done), then set `RAZORPAY_KEY_ID`,
    `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` on Render. Set the
    Razorpay webhook URL to
    `https://yadadri-stay-backend.onrender.com/api/payments/webhook/razorpay`.
-   Until then, payments use the manual UPI screenshot flow with admin approval.
+   Manual UPI screenshot payments are removed; Razorpay checkout is the only
+   payment method.
+3. Confirm these Render variables are set: `SENT_API_KEY`,
+   `SENT_OTP_TEMPLATE_ID`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`,
+   `RAZORPAY_WEBHOOK_SECRET`, `CUSTOMER_WEB_URL`, `OWNER_DASHBOARD_URL`,
+   `ADMIN_DASHBOARD_URL`, `AUTH_RATE_LIMIT_MAX_REQUESTS`,
+   `OTP_TTL_SECONDS`, `OTP_RESEND_SECONDS`, `OTP_MAX_PER_HOUR`.
 4. Log in to the admin web with phone `7995289341` and send one real OTP to
    confirm the Sent API SMS template delivers. This was not tested end to end
    because it sends a real SMS.
-5. Upload `app-release.aab` to the Play Console, then release it.
+5. Deploy the updated backend and the three web static sites.
+6. Upload the fresh signed AABs to the Play Console: customer app versionCode
+   10 / versionName 1.0.9, owner app versionCode 2 / versionName 1.0.1, admin
+   app versionCode 2 / versionName 1.0.1.
 
 ## Local notes
 
@@ -114,3 +173,6 @@ render deploys create srv-dcl3jdegekts73c8kmr0 --wait   # admin
 - Local uploads go under `backend/uploads/` and are ignored by git.
 - The Vercel deploy job in the old CI workflow failed because the Vercel token
   was not valid, so the workflow now only runs backend tests and web builds.
+- Browser test for the customer Payment page: `cd backend && npm run test:browser`.
+  It starts a temporary MongoDB, backend, customer web dev server and a local
+  Razorpay checkout stub. It needs Chrome or Edge (set `CHROME_PATH` to override).

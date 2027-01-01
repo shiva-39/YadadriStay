@@ -12,7 +12,7 @@
     <string name="onboarding_title_1">Discover Sacred Stays</string>
     <string name="onboarding_desc_1">Find comfortable lodges near Yadadri Temple with ease</string>
     <string name="onboarding_title_2">Seamless Booking</string>
-    <string name="onboarding_desc_2">Book your stay in minutes with secure UPI payments</string>
+    <string name="onboarding_desc_2">Book your stay in minutes with secure online payments</string>
     <string name="onboarding_title_3">Travel Convenience</string>
     <string name="onboarding_desc_3">Arrange transport to and from the temple effortlessly</string>
     <string name="onboarding_skip">Skip</string>
@@ -110,23 +110,15 @@
     <string name="booking_confirm">Confirm Booking</string>
     <string name="booking_pay_now">Pay Now</string>
     <string name="booking_payment_method">Payment Method</string>
-    <string name="booking_upi_payment">UPI Payment</string>
     <string name="booking_pay_at_property">Pay at Property</string>
 
     <!-- Payment -->
     <string name="payment_title">Payment</string>
-    <string name="payment_upi_instructions">Scan the QR code or copy UPI ID to pay</string>
-    <string name="payment_upi_id">UPI ID</string>
     <string name="payment_amount">Amount</string>
-    <string name="payment_copy_upi">Copy UPI ID</string>
-    <string name="payment_copied">Copied to clipboard</string>
-    <string name="payment_qr_code">QR Code</string>
     <string name="payment_paid">Payment Successful</string>
     <string name="payment_pending">Payment Pending</string>
     <string name="payment_failed">Payment Failed</string>
-    <string name="payment_verify">Verify Payment</string>
     <string name="payment_retry">Retry Payment</string>
-    <string name="payment_screenshot_hint">Upload payment screenshot</string>
 
     <!-- Booking Confirmation -->
     <string name="booking_confirmed">Booking Confirmed!</string>

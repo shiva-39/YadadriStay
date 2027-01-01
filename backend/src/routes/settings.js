@@ -11,7 +11,6 @@ const { authenticate } = require('../middleware/auth');
 const { requireSuperAdmin } = require('../middleware/authorization');
 const { catchAsync } = require('../middleware/errorHandler');
 const { handleValidation, rules } = require('../middleware/validation');
-const { uploadUpiQrCode, handleUploadError } = require('../middleware/upload');
 
 /**
  * @route GET /api/settings/public
@@ -50,12 +49,5 @@ router.put('/', catchAsync(settingsController.updateSettings));
  * @access Private (Super Admin)
  */
 router.put('/:section', catchAsync(settingsController.updateSettingsSection));
-
-/**
- * @route POST /api/settings/upi-qr
- * @desc Upload UPI QR code
- * @access Private (Super Admin)
- */
-router.post('/upi-qr', uploadUpiQrCode, handleUploadError, catchAsync(settingsController.uploadUpiQrCode));
 
 module.exports = router;

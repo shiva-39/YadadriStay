@@ -15,7 +15,7 @@ import {
 
 const TABS = [
   { id: 'general', label: 'General & Contact', icon: SettingsIcon },
-  { id: 'payments', label: 'UPI & Payments', icon: CreditCard },
+  { id: 'payments', label: 'Payments & Fees', icon: CreditCard },
   { id: 'booking', label: 'Booking Rules', icon: Globe },
   { id: 'security', label: 'Security', icon: Shield },
   { id: 'notifications', label: 'Notifications', icon: Bell },
@@ -26,8 +26,8 @@ export default function Settings() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [settings, setSettings] = useState({
-    upi: { vpa: '', businessName: 'Yadadri Stay' },
-    payments: { defaultAdvancePercentage: 10, verificationTimeoutHours: 24, refundPolicy: 'no_refund' },
+    business: { businessName: 'Yadadri Stay' },
+    payments: { defaultAdvancePercentage: 20, refundPolicy: 'no_refund' },
     booking: { inventoryLockMinutes: 10, maxAdvanceBookingDays: 90, minStayDuration: 1, maxStayDuration: 30 },
     timings: { defaultCheckInTime: '12:00', defaultCheckOutTime: '11:00' },
     commissions: { platformCommissionPercentage: 0, gstOnCommission: 18, defaultSettlementCycle: 'monthly' },
@@ -58,7 +58,7 @@ export default function Settings() {
       const response = await api.get('/settings');
       const data = response.data.data?.settings || {};
       setSettings((prev) => ({
-        upi: { ...prev.upi, ...(data.upi || {}) },
+        business: { ...prev.business, ...(data.business || {}) },
         payments: { ...prev.payments, ...(data.payments || {}) },
         booking: { ...prev.booking, ...(data.booking || {}) },
         timings: { ...prev.timings, ...(data.timings || {}) },
@@ -199,26 +199,16 @@ export default function Settings() {
           <div className="card">
             <div className="card-header">
               <h3 className="font-semibold text-gray-900 flex items-center gap-2">
-                <CreditCard className="w-5 h-5 text-primary-600" /> UPI & Payment Settings
+                <CreditCard className="w-5 h-5 text-primary-600" /> Payment Settings
               </h3>
             </div>
             <div className="card-body grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="label">Platform UPI ID (VPA)</label>
-                <input
-                  type="text"
-                  value={settings.upi.vpa || ''}
-                  onChange={(e) => setField('upi', 'vpa', e.target.value)}
-                  className="input-field"
-                  placeholder="yadadristay@upi"
-                />
-              </div>
-              <div>
                 <label className="label">Business name</label>
                 <input
                   type="text"
-                  value={settings.upi.businessName || ''}
-                  onChange={(e) => setField('upi', 'businessName', e.target.value)}
+                  value={settings.business.businessName || ''}
+                  onChange={(e) => setField('business', 'businessName', e.target.value)}
                   className="input-field"
                 />
               </div>
@@ -230,17 +220,6 @@ export default function Settings() {
                   max="100"
                   value={settings.payments.defaultAdvancePercentage}
                   onChange={(e) => setField('payments', 'defaultAdvancePercentage', parseFloat(e.target.value) || 0)}
-                  className="input-field"
-                />
-              </div>
-              <div>
-                <label className="label">Verification timeout (hours)</label>
-                <input
-                  type="number"
-                  min="1"
-                  max="168"
-                  value={settings.payments.verificationTimeoutHours}
-                  onChange={(e) => setField('payments', 'verificationTimeoutHours', parseInt(e.target.value) || 1)}
                   className="input-field"
                 />
               </div>
@@ -273,7 +252,7 @@ export default function Settings() {
                   <Info className="w-4 h-4" /> Payment flow
                 </h4>
                 <p className="text-sm text-primary-700">
-                  Customers pay the advance by UPI, upload the screenshot, and the admin verifies it here.
+                  Customers pay the advance through Razorpay checkout. Payments are confirmed automatically by signature check and webhook.
                   Unpaid bookings expire after 10 minutes.
                 </p>
               </div>

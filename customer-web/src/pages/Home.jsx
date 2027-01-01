@@ -238,7 +238,7 @@ export default function Home() {
 
               <p className="mt-6 max-w-lg text-base sm:text-lg leading-relaxed text-[#586459]">
                 Find verified, comfortable lodges near Yadadri Lakshmi Narasimha Swamy Temple.
-                Clear prices, simple UPI payments and help whenever you need it.
+                Clear prices, secure Razorpay payments and help whenever you need it.
               </p>
 
               <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -566,7 +566,7 @@ export default function Home() {
                 <Heart className="w-7 h-7 text-[#20352B]" aria-hidden="true" />
               </div>
               <h3 className="font-display text-2xl font-medium text-primary mb-2">Secure payments</h3>
-              <p className="text-[#586459] text-sm leading-relaxed">UPI-based payments with admin verification. Your money is safe until check-in.</p>
+              <p className="text-[#586459] text-sm leading-relaxed">Secure advance payments through Razorpay. Your booking is confirmed automatically.</p>
             </div>
             <div className="rounded-[32px] bg-[#F3EADB]/70 border border-[#E6D8C4] p-8 text-center">
               <div className="w-16 h-16 mx-auto mb-5 bg-primary rounded-2xl flex items-center justify-center shadow-[0_14px_28px_-16px_rgba(45,73,59,0.8)]">

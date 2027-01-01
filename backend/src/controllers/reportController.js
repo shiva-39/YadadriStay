@@ -401,11 +401,11 @@ const getPaymentReport = async (req, res) => {
     },
   ]);
 
-  const pendingDetails = await Payment.find({ status: 'pending_verification' })
+  const pendingDetails = await Payment.find({ status: 'awaiting_payment' })
     .populate('customer', 'fullName phone')
     .populate('lodge', 'name')
     .populate('booking', 'bookingId checkInDate checkOutDate')
-    .sort({ submittedAt: 1 })
+    .sort({ createdAt: 1 })
     .limit(100);
 
   res.json({
@@ -575,7 +575,7 @@ const exportReport = async (req, res) => {
         p.lodge?.name,
         p.amount,
         p.status,
-        p.upi?.transactionRef,
+        p.gateway?.paymentId || p.gateway?.orderId,
         p.verification?.verifiedAt?.toISOString().split('T')[0],
       ]);
       break;

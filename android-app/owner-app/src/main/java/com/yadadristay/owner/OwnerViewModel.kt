@@ -1,7 +1,11 @@
 package com.yadadristay.owner
 
 import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import androidx.lifecycle.viewModelScope
 import com.yadadristay.util.TokenManager
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -12,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import retrofit2.Response
 import java.time.Instant
 import javax.inject.Inject
 
@@ -20,6 +25,10 @@ data class OwnerUiState(
     val loggedIn: Boolean = false,
     val ownerName: String = "",
     val phone: String = "",
+    val authMode: String = "login",
+    val fullName: String = "",
+    val registeredForApproval: Boolean = false,
+    val authNotice: String? = null,
     val otpSent: Boolean = false,
     val otp: String = "",
     val devCode: String? = null,
@@ -30,7 +39,9 @@ data class OwnerUiState(
     val bookings: List<OwnerBooking> = emptyList(),
     val refreshing: Boolean = false,
     val actingOn: String? = null,
-    val banner: String? = null
+    val banner: String? = null,
+    val addingLodge: Boolean = false,
+    val stats: OwnerStats = OwnerStats()
 )
 
 /**
@@ -80,8 +91,34 @@ class OwnerViewModel @Inject constructor(
         _state.value = _state.value.copy(
             phone = value.filter { it.isDigit() }.take(10),
             error = null,
-            info = null
+            info = null,
+            authNotice = null
         )
+    }
+
+    fun onFullNameChange(value: String) {
+        _state.value = _state.value.copy(fullName = value, error = null, authNotice = null)
+    }
+
+    /** Switches between the log in form and the sign up form. */
+    fun switchAuthMode(mode: String) {
+        timerJob?.cancel()
+        _state.value = _state.value.copy(
+            authMode = if (mode == "register") "register" else "login",
+            otpSent = false,
+            otp = "",
+            devCode = null,
+            resendIn = 0,
+            loading = false,
+            error = null,
+            info = null,
+            authNotice = null,
+            registeredForApproval = false
+        )
+    }
+
+    fun backToLogin() {
+        switchAuthMode("login")
     }
 
     fun onOtpChange(value: String) {
@@ -90,20 +127,41 @@ class OwnerViewModel @Inject constructor(
 
     fun changeNumber() {
         timerJob?.cancel()
-        _state.value = _state.value.copy(otpSent = false, otp = "", resendIn = 0, error = null, info = null, devCode = null)
+        _state.value = _state.value.copy(
+            otpSent = false,
+            otp = "",
+            resendIn = 0,
+            error = null,
+            info = null,
+            devCode = null,
+            authNotice = null
+        )
     }
 
     fun sendOtp() {
-        val phone = _state.value.phone
+        val current = _state.value
+        val phone = current.phone
+        val isRegister = current.authMode == "register"
         if (!Regex("^[6-9]\\d{9}$").matches(phone)) {
-            _state.value = _state.value.copy(error = "Enter a valid 10 digit mobile number.")
+            _state.value = current.copy(error = "Enter a valid 10 digit mobile number.")
             return
         }
-        if (_state.value.loading) return
-        _state.value = _state.value.copy(loading = true, error = null, info = null)
+        if (isRegister && current.fullName.trim().length < 2) {
+            _state.value = current.copy(error = "Enter your full name.")
+            return
+        }
+        if (current.loading) return
+        _state.value = current.copy(loading = true, error = null, info = null, authNotice = null)
 
         viewModelScope.launch {
-            val response = runCatching { api.service.requestOtp(OwnerOtpRequest(phone)) }.getOrNull()
+            val response = runCatching {
+                api.service.requestOtp(
+                    OwnerOtpRequest(
+                        phone = phone,
+                        purpose = if (isRegister) "register" else "login"
+                    )
+                )
+            }.getOrNull()
             val body = response?.body()
             if (response != null && response.isSuccessful && body?.success == true) {
                 val data = body.data
@@ -117,13 +175,24 @@ class OwnerViewModel @Inject constructor(
                 )
                 startResendTimer()
             } else {
-                _state.value = _state.value.copy(
-                    loading = false,
-                    error = response?.let { api.errorMessage(it) }
-                        ?: "Could not connect. Check your internet and try again."
-                )
+                showAuthFailure(response)
             }
         }
+    }
+
+    /** Shows a login or sign up error. Owner approval blocks show as a notice. */
+    private fun showAuthFailure(response: Response<*>?) {
+        val (code, message) = if (response != null) {
+            api.parseError(response)
+        } else {
+            null to "Could not connect. Check your internet and try again."
+        }
+        val notice = if (code?.startsWith("OWNER_") == true) message else null
+        _state.value = _state.value.copy(
+            loading = false,
+            error = if (notice == null) message else null,
+            authNotice = notice
+        )
     }
 
     private fun startResendTimer() {
@@ -143,7 +212,16 @@ class OwnerViewModel @Inject constructor(
             return
         }
         if (current.loading) return
-        _state.value = current.copy(loading = true, error = null)
+        if (current.authMode == "register") {
+            if (current.fullName.trim().length < 2) {
+                _state.value = current.copy(error = "Enter your full name.")
+                return
+            }
+            _state.value = current.copy(loading = true, error = null, authNotice = null)
+            verifyRegister(current)
+            return
+        }
+        _state.value = current.copy(loading = true, error = null, authNotice = null)
 
         viewModelScope.launch {
             val response = runCatching {
@@ -173,11 +251,39 @@ class OwnerViewModel @Inject constructor(
                 )
                 startSession()
             } else {
+                showAuthFailure(response)
+            }
+        }
+    }
+
+    /** New lodge owner sign up: the account waits for admin approval, no session yet. */
+    private fun verifyRegister(current: OwnerUiState) {
+        viewModelScope.launch {
+            val response = runCatching {
+                api.service.verifyRegister(
+                    OwnerRegisterVerify(
+                        phone = current.phone,
+                        code = current.otp,
+                        fullName = current.fullName.trim()
+                    )
+                )
+            }.getOrNull()
+            val body = response?.body()
+            if (response != null && response.isSuccessful && body?.success == true) {
+                timerJob?.cancel()
                 _state.value = _state.value.copy(
                     loading = false,
-                    error = response?.let { api.errorMessage(it) }
-                        ?: "Could not connect. Check your internet and try again."
+                    otpSent = false,
+                    otp = "",
+                    devCode = null,
+                    resendIn = 0,
+                    error = null,
+                    info = null,
+                    authNotice = null,
+                    registeredForApproval = true
                 )
+            } else {
+                showAuthFailure(response)
             }
         }
     }
@@ -192,10 +298,31 @@ class OwnerViewModel @Inject constructor(
         }
     }
 
-    private fun sessionExpired(message: String) {
+    private fun sessionExpired(message: String, notice: Boolean = false) {
         pollJob?.cancel()
+        timerJob?.cancel()
         tokenManager.clearAuthData()
-        _state.value = OwnerUiState(checkingSession = false, error = message, resendIn = 0)
+        _state.value = OwnerUiState(
+            checkingSession = false,
+            phone = _state.value.phone,
+            error = if (notice) null else message,
+            authNotice = if (notice) message else null
+        )
+    }
+
+    /**
+     * Logs out when the server rejects the session: an expired token, a deactivated
+     * account, or an owner who was suspended or rejected after login.
+     */
+    private fun handleSessionBlock(response: Response<*>, code: String?, message: String): Boolean {
+        val ownerBlocked = code?.startsWith("OWNER_") == true
+        val blocked = response.code() == 401 || code == "ACCOUNT_DEACTIVATED" || ownerBlocked
+        if (!blocked) return false
+        sessionExpired(
+            if (response.code() == 401) "Your session expired. Please log in again." else message,
+            notice = ownerBlocked
+        )
+        return true
     }
 
     // --------------------------------------------------------------- Bookings
@@ -203,6 +330,7 @@ class OwnerViewModel @Inject constructor(
     private fun startSession() {
         pollJob?.cancel()
         refreshBookings(silent = true)
+        loadStats()
         pollJob = viewModelScope.launch {
             while (isActive) {
                 delay(POLL_MS)
@@ -223,14 +351,20 @@ class OwnerViewModel @Inject constructor(
                     bookings = body.data?.bookings ?: emptyList(),
                     refreshing = false
                 )
-            } else if (response?.code() == 401) {
-                sessionExpired("Your session expired. Please log in again.")
-            } else {
+                loadStats()
+            } else if (response == null) {
                 _state.value = _state.value.copy(
                     refreshing = false,
-                    error = if (silent) _state.value.error
-                    else response?.let { api.errorMessage(it) } ?: "Could not refresh bookings."
+                    error = if (silent) _state.value.error else "Could not refresh bookings."
                 )
+            } else {
+                val (code, message) = api.parseError(response)
+                if (!handleSessionBlock(response, code, message)) {
+                    _state.value = _state.value.copy(
+                        refreshing = false,
+                        error = if (silent) _state.value.error else message
+                    )
+                }
             }
         }
     }
@@ -247,13 +381,13 @@ class OwnerViewModel @Inject constructor(
                     info = body.data?.message ?: "Guest checked in successfully"
                 )
                 refreshBookings(silent = true)
-            } else if (response?.code() == 401) {
-                sessionExpired("Your session expired. Please log in again.")
+            } else if (response == null) {
+                _state.value = _state.value.copy(actingOn = null, error = "Could not check in the guest. Try again.")
             } else {
-                _state.value = _state.value.copy(
-                    actingOn = null,
-                    error = response?.let { api.errorMessage(it) } ?: "Could not check in the guest. Try again."
-                )
+                val (code, message) = api.parseError(response)
+                if (!handleSessionBlock(response, code, message)) {
+                    _state.value = _state.value.copy(actingOn = null, error = message)
+                }
             }
         }
     }
@@ -270,19 +404,175 @@ class OwnerViewModel @Inject constructor(
                     info = body.data?.message ?: "Guest checked out successfully"
                 )
                 refreshBookings(silent = true)
-            } else if (response?.code() == 401) {
-                sessionExpired("Your session expired. Please log in again.")
+            } else if (response == null) {
+                _state.value = _state.value.copy(actingOn = null, error = "Could not check out the guest. Try again.")
             } else {
-                _state.value = _state.value.copy(
-                    actingOn = null,
-                    error = response?.let { api.errorMessage(it) } ?: "Could not check out the guest. Try again."
-                )
+                val (code, message) = api.parseError(response)
+                if (!handleSessionBlock(response, code, message)) {
+                    _state.value = _state.value.copy(actingOn = null, error = message)
+                }
             }
         }
     }
 
     fun dismissMessage() {
         _state.value = _state.value.copy(error = null, info = null, banner = null)
+    }
+
+    /** Loads the owner dashboard summary: rooms, arrivals and bookings. */
+    fun loadStats() {
+        if (!_state.value.loggedIn) return
+        viewModelScope.launch {
+            val response = runCatching { api.service.ownerStats() }.getOrNull()
+            val body = response?.body()
+            if (response != null && response.isSuccessful && body?.success == true) {
+                _state.value = _state.value.copy(stats = body.data?.stats ?: OwnerStats())
+            } else if (response != null) {
+                val (code, message) = api.parseError(response)
+                handleSessionBlock(response, code, message)
+            }
+        }
+    }
+
+    // ----------------------------------------------------------- Add lodge
+
+    /**
+     * Creates a lodge, adds its first room category, uploads one photo and
+     * submits the lodge for admin approval, all in one step.
+     */
+    fun createLodge(
+        name: String,
+        street: String,
+        city: String,
+        pincode: String,
+        phone: String,
+        description: String,
+        roomName: String,
+        roomPrice: String,
+        totalRooms: String,
+        imageUri: String?
+    ) {
+        if (_state.value.addingLodge) return
+        val cleanName = name.trim()
+        val cleanStreet = street.trim()
+        val cleanCity = city.trim()
+        val cleanPin = pincode.trim()
+        val cleanPhone = phone.trim()
+        val cleanRoom = roomName.trim()
+        val price = roomPrice.trim().toDoubleOrNull() ?: 0.0
+        val rooms = totalRooms.trim().toIntOrNull() ?: 0
+
+        val problem = when {
+            cleanName.length < 2 -> "Enter the lodge name."
+            cleanStreet.length < 2 -> "Enter the street address."
+            cleanCity.length < 2 -> "Enter the city."
+            !Regex("^\\d{6}$").matches(cleanPin) -> "Enter a valid 6 digit pincode."
+            !Regex("^[6-9]\\d{9}$").matches(cleanPhone) -> "Enter a valid 10 digit contact phone."
+            cleanRoom.length < 2 -> "Enter the room type name."
+            price <= 0.0 -> "Enter a valid price per night."
+            rooms < 1 -> "Enter at least 1 room."
+            imageUri.isNullOrBlank() -> "Choose one lodge photo."
+            else -> null
+        }
+        if (problem != null) {
+            _state.value = _state.value.copy(error = problem, info = null)
+            return
+        }
+
+        _state.value = _state.value.copy(addingLodge = true, error = null, info = null, banner = null)
+        viewModelScope.launch {
+            val lodgeResponse = runCatching {
+                api.service.createLodge(
+                    OwnerCreateLodgeRequest(
+                        name = cleanName,
+                        description = description.trim().ifBlank { null },
+                        address = OwnerLodgeAddress(
+                            street = cleanStreet,
+                            city = cleanCity,
+                            pincode = cleanPin
+                        ),
+                        contact = OwnerLodgeContact(phone = cleanPhone)
+                    )
+                )
+            }.getOrNull()
+            val lodgeBody = lodgeResponse?.body()
+            val lodgeId = lodgeBody?.data?.lodge?.id.orEmpty()
+            if (lodgeResponse == null || !lodgeResponse.isSuccessful || lodgeBody?.success != true || lodgeId.isBlank()) {
+                _state.value = _state.value.copy(
+                    addingLodge = false,
+                    error = lodgeResponse?.let { api.errorMessage(it) }
+                        ?: "Could not create the lodge. Check your internet and try again."
+                )
+                return@launch
+            }
+
+            val imagePart = runCatching { buildLodgeImagePart(imageUri!!) }.getOrNull()
+            if (imagePart == null) {
+                _state.value = _state.value.copy(
+                    addingLodge = false,
+                    error = "Could not read the chosen photo. Choose it again."
+                )
+                return@launch
+            }
+            val uploadResponse = runCatching { api.service.uploadLodgeImage(lodgeId, imagePart) }.getOrNull()
+            if (uploadResponse == null || !uploadResponse.isSuccessful) {
+                _state.value = _state.value.copy(
+                    addingLodge = false,
+                    error = uploadResponse?.let { api.errorMessage(it) } ?: "Could not upload the lodge photo."
+                )
+                return@launch
+            }
+
+            val roomResponse = runCatching {
+                api.service.createRoom(
+                    OwnerCreateRoomRequest(
+                        lodgeId = lodgeId,
+                        name = cleanRoom,
+                        description = "Added from the owner app",
+                        pricing = OwnerRoomPricing(basePrice = price),
+                        totalRooms = rooms
+                    )
+                )
+            }.getOrNull()
+            if (roomResponse == null || !roomResponse.isSuccessful || roomResponse.body()?.success != true) {
+                _state.value = _state.value.copy(
+                    addingLodge = false,
+                    error = roomResponse?.let { api.errorMessage(it) } ?: "Could not add the room."
+                )
+                return@launch
+            }
+
+            val submitResponse = runCatching { api.service.submitLodge(lodgeId) }.getOrNull()
+            if (submitResponse == null || !submitResponse.isSuccessful || submitResponse.body()?.success != true) {
+                _state.value = _state.value.copy(
+                    addingLodge = false,
+                    error = submitResponse?.let { api.errorMessage(it) }
+                        ?: "Could not submit the lodge for approval."
+                )
+                return@launch
+            }
+
+            _state.value = _state.value.copy(
+                addingLodge = false,
+                info = "Lodge submitted for admin approval"
+            )
+            loadStats()
+        }
+    }
+
+    private fun buildLodgeImagePart(uriString: String): MultipartBody.Part? {
+        val resolver = appContext.contentResolver
+        val uri = Uri.parse(uriString)
+        val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+        if (bytes.isEmpty()) return null
+        val mime = resolver.getType(uri) ?: "image/jpeg"
+        val ext = when {
+            mime.contains("png") -> "png"
+            mime.contains("webp") -> "webp"
+            else -> "jpg"
+        }
+        val body = bytes.toRequestBody(mime.toMediaTypeOrNull())
+        return MultipartBody.Part.createFormData("images", "lodge.$ext", body)
     }
 
     // ---------------------------------------------------------------- Alerts

@@ -111,7 +111,6 @@ data class BookingDetail(
 enum class BookingStatus(val value: String) {
     PENDING("pending"),
     PENDING_PAYMENT("pending_payment"),
-    PENDING_VERIFICATION("pending_verification"),
     CONFIRMED("confirmed"),
     CHECKED_IN("checked_in"),
     COMPLETED("completed"),
@@ -141,7 +140,7 @@ data class BookingPricingDetail(val basePrice: Double, val taxAmount: Double, va
 }
 
 data class PaymentInfo(val paymentId: String?, val amount: Double, val paymentMethod: String, val status: String,
-    val transactionId: String?, val upiId: String?, val screenshot: String?, val paidAt: String?, val verifiedAt: String?) {
+    val transactionId: String?, val paidAt: String?, val verifiedAt: String?) {
     companion object {
         fun fromApi(p: com.yadadristay.data.model.PaymentInfo): PaymentInfo = PaymentInfo(
             paymentId = p.paymentId,
@@ -149,8 +148,6 @@ data class PaymentInfo(val paymentId: String?, val amount: Double, val paymentMe
             paymentMethod = p.method,
             status = p.status,
             transactionId = p.effectiveTransactionId,
-            upiId = p.upiId,
-            screenshot = p.screenshotUrl,
             paidAt = p.paidAt,
             verifiedAt = p.verifiedAt
         )
@@ -159,13 +156,13 @@ data class PaymentInfo(val paymentId: String?, val amount: Double, val paymentMe
 
 data class UserProfile(
     val id: String, val fullName: String, val phone: String, val email: String?, val avatar: String?,
-    val role: String, val isEmailVerified: Boolean, val isPhoneVerified: Boolean,
-    val businessName: String?, val gstNumber: String?, val panNumber: String?, val upiId: String?,
+    val role: String, val isEmailVerified: Boolean, val isPhoneVerified: Boolean, val createdAt: String,
+    val businessName: String?, val gstNumber: String?, val panNumber: String?,
     val bankName: String?, val accountNumber: String?, val ifscCode: String?, val commissionRate: Int,
     val lodgeCount: Int, val totalBookings: Int, val totalSpent: Double, val completedBookings: Int,
     val cancelledBookings: Int, val reviewsCount: Int, val favoriteLodges: List<String>
 ) {
-    companion object { fun fromApi(u: User): UserProfile = UserProfile(u.id, u.fullName, u.phone, u.email, u.avatar, u.role, u.isEmailVerified, u.isPhoneVerified, u.businessName, u.gstNumber, u.panNumber, u.upiId, u.bankName, u.accountNumber, u.ifscCode, u.commissionRate, u.lodgeCount, u.totalBookings, u.totalSpent, u.completedBookings, u.cancelledBookings, u.reviewsCount, u.favoriteLodges) }
+    companion object { fun fromApi(u: User): UserProfile = UserProfile(u.id, u.fullName, u.phone, u.email, u.avatar, u.role, u.isEmailVerified, u.isPhoneVerified, u.createdAt, u.businessName, u.gstNumber, u.panNumber, u.bankName, u.accountNumber, u.ifscCode, u.commissionRate, u.lodgeCount, u.totalBookings, u.totalSpent, u.completedBookings, u.cancelledBookings, u.reviewsCount, u.favoriteLodges) }
 }
 
 data class AppConfig(
@@ -383,25 +380,6 @@ data class GuestDetail(
     val idProof: String = ""
 )
 
-data class UpiApp(
-    val name: String,
-    val icon: String
-)
-
-data class PaymentOptions(
-    val totalAmount: Int,
-    val advanceAmount: Int = 0,
-    val upiId: String = "",
-    val qrCodeUrl: String = "",
-    val upiApps: List<UpiApp> = emptyList()
-)
-
-data class PaymentResponse(
-    val paymentId: String,
-    val status: String,
-    val message: String
-)
-
 /** A gateway order the checkout can open. */
 data class GatewayOrderInfo(
     val keyId: String,
@@ -422,10 +400,4 @@ data class GatewayStatusInfo(
     val bookingStatus: String = ""
 )
 
-enum class PaymentMethod {
-    UPI,
-    CARD,
-    NET_BANKING,
-    WALLET
-}
 

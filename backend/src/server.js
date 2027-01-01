@@ -60,7 +60,10 @@ const io = new Server(httpServer, {
 
 // Make io accessible in routes
 app.set('io', io);
-setupSocketHandlers(io);
+// Tests call the HTTP app directly. Socket timers would keep Jest open.
+if (process.env.NODE_ENV !== 'test') {
+  setupSocketHandlers(io);
+}
 
 // Security middleware
 app.use(helmet({

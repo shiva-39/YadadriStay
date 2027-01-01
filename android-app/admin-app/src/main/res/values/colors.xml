@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Primary forest green theme (cream / forest / coral) -->
+    <color name="primary_50">#EEF3EC</color>
+    <color name="primary_100">#DDE8DC</color>
+    <color name="primary_200">#C2D4C1</color>
+    <color name="primary_300">#9EBC9F</color>
+    <color name="primary_400">#779B7D</color>
+    <color name="primary_500">#4E7460</color>
+    <color name="primary_600">#2D493B</color>
+    <color name="primary_700">#243B30</color>
+    <color name="primary_800">#1D3026</color>
+    <color name="primary_900">#18271F</color>
+    <color name="primary_950">#0E1813</color>
+
+    <!-- Secondary Colors (coral accent) -->
+    <color name="secondary_50">#FFF5EF</color>
+    <color name="secondary_100">#FFE5D8</color>
+    <color name="secondary_200">#FFD0BB</color>
+    <color name="secondary_300">#FFB18D</color>
+    <color name="secondary_400">#FFA27A</color>
+    <color name="secondary_500">#FF7F50</color>
+    <color name="secondary_600">#E8663B</color>
+    <color name="secondary_700">#B4502F</color>
+    <color name="secondary_800">#8F3E25</color>
+    <color name="secondary_900">#6E301E</color>
+
+    <!-- Status Colors -->
+    <color name="success_50">#DDE8DC</color>
+    <color name="success_100">#C7D8C7</color>
+    <color name="success_500">#3F7A56</color>
+    <color name="success_600">#2D493B</color>
+    <color name="success_700">#243B30</color>
+
+    <color name="warning_50">#FFF4E5</color>
+    <color name="warning_100">#FFE5D8</color>
+    <color name="warning_500">#E39A45</color>
+    <color name="warning_600">#D97706</color>
+    <color name="warning_700">#9A3F22</color>
+
+    <color name="error_50">#FBE3DA</color>
+    <color name="error_100">#F7D0C4</color>
+    <color name="error_500">#C7523C</color>
+    <color name="error_600">#B4502F</color>
+    <color name="error_700">#8F3E25</color>
+
+    <color name="info_50">#EEF3EC</color>
+    <color name="info_100">#DDE8DC</color>
+    <color name="info_500">#4E7460</color>
+    <color name="info_600">#2D493B</color>
+    <color name="info_700">#243B30</color>
+
+    <!-- Neutral Colors (warm cream & forest) -->
+    <color name="white">#FFFBF4</color>
+    <color name="black">#20352B</color>
+    <color name="transparent">#00000000</color>
+
+    <color name="gray_50">#FBF5EA</color>
+    <color name="gray_100">#F3EADB</color>
+    <color name="gray_200">#E6D8C4</color>
+    <color name="gray_300">#D3C2A9</color>
+    <color name="gray_400">#A89C89</color>
+    <color name="gray_500">#7E7F70</color>
+    <color name="gray_600">#5E6659</color>
+    <color name="gray_700">#435449</color>
+    <color name="gray_800">#2D493B</color>
+    <color name="gray_900">#20352B</color>
+    <color name="gray_950">#18271F</color>
+
+    <!-- Surface Colors -->
+    <color name="surface">#FFFBF4</color>
+    <color name="surface_variant">#F3EADB</color>
+    <color name="surface_container">#F8F1E5</color>
+    <color name="surface_container_high">#E6D8C4</color>
+
+    <!-- On Colors -->
+    <color name="on_primary">#FFFBF4</color>
+    <color name="on_primary_container">#20352B</color>
+    <color name="on_secondary">#20352B</color>
+    <color name="on_surface">#2D493B</color>
+    <color name="on_surface_variant">#435449</color>
+    <color name="on_background">#2D493B</color>
+    <color name="on_error">#FFFBF4</color>
+
+    <!-- Outline -->
+    <color name="outline">#D3C2A9</color>
+    <color name="outline_variant">#E6D8C4</color>
+
+    <!-- Shadow -->
+    <color name="shadow">#20352B</color>
+    <color name="scrim">#20352B</color>
+
+    <!-- Temple Specific -->
+    <color name="temple_gold">#D97706</color>
+    <color name="temple_saffron">#FF7F50</color>
+    <color name="temple_maroon">#8F3E25</color>
+    <color name="temple_cream">#F3EADB</color>
+    <color name="coral">#FF7F50</color>
+    <color name="forest">#2D493B</color>
+    <color name="cream">#F3EADB</color>
+
+    <!-- Status Bar / Navigation -->
+    <color name="status_bar_color">@color/primary_700</color>
+    <color name="navigation_bar_color">@color/surface</color>
+</resources>

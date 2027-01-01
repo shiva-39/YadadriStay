@@ -11,7 +11,6 @@ const { authenticate } = require('../middleware/auth');
 const { requireSuperAdmin } = require('../middleware/authorization');
 const { catchAsync } = require('../middleware/errorHandler');
 const { handleValidation, rules } = require('../middleware/validation');
-const { uploadUpiQrCode, handleUploadError } = require('../middleware/upload');
 
 // All routes require super admin
 router.use(authenticate, requireSuperAdmin);
@@ -50,6 +49,20 @@ router.put('/users/:id', catchAsync(adminController.updateUser));
  * @access Private (Super Admin)
  */
 router.delete('/users/:id', catchAsync(adminController.deleteUser));
+
+/**
+ * @route GET /api/admin/owners
+ * @desc Get lodge owners, with verificationStatus filter
+ * @access Private (Super Admin)
+ */
+router.get('/owners', catchAsync(adminController.getOwners));
+
+/**
+ * @route PUT /api/admin/owners/:id/verification
+ * @desc Approve, reject or suspend a lodge owner account
+ * @access Private (Super Admin)
+ */
+router.put('/owners/:id/verification', catchAsync(adminController.updateOwnerVerification));
 
 /**
  * @route GET /api/admin/lodges
@@ -94,18 +107,11 @@ router.put('/lodges/:id/status', catchAsync(adminController.updateLodgeStatus));
 router.get('/bookings', catchAsync(adminController.getBookings));
 
 /**
- * @route GET /api/admin/payments/pending
- * @desc Get pending payments
+ * @route GET /api/admin/payments
+ * @desc Get all payments (read-only transactions list)
  * @access Private (Super Admin)
  */
-router.get('/payments/pending', catchAsync(adminController.getPendingPayments));
-
-/**
- * @route PUT /api/admin/payments/:id/verify
- * @desc Verify/reject payment
- * @access Private (Super Admin)
- */
-router.put('/payments/:id/verify', catchAsync(adminController.verifyPayment));
+router.get('/payments', catchAsync(adminController.getPayments));
 
 /**
  * @route GET /api/admin/complaints

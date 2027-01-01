@@ -77,7 +77,7 @@ class ProfileViewModel @Inject constructor(
         email = profile.email ?: "",
         phone = profile.phone,
         avatarUrl = profile.avatar ?: "",
-        memberSince = "2024" // TODO: Get from profile
+        memberSince = profile.createdAt.take(4).takeIf { year -> year.length == 4 && year.all { it.isDigit() } } ?: ""
     )
 
     private fun toProfileStatsUiModel(stats: ProfileStats): ProfileStatsUiModel = ProfileStatsUiModel(

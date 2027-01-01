@@ -15,6 +15,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 import okhttp3.OkHttpClient
+import okhttp3.ResponseBody.Companion.toResponseBody
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
 import com.squareup.moshi.Moshi
@@ -24,6 +25,8 @@ import java.io.IOException
 @Module
 @InstallIn(SingletonComponent::class)
 object AppModule {
+
+    private val refreshLock = Any()
 
     @Provides
     @Singleton
@@ -67,12 +70,23 @@ object AppModule {
 
             // If unauthorized and we have a refresh token, try to refresh
             if (response.code == 401 && tokenManager.getRefreshToken() != null) {
-                response.close()
+                val originalResponse = response
+                val originalContentType = originalResponse.body?.contentType()
+                val originalBytes = originalResponse.body?.bytes()
+                originalResponse.close()
 
-                // Attempt token refresh
-                val refreshed = refreshAccessToken(tokenManager)
+                // Only one request refreshes at a time. A parallel 401 reuses the new token.
+                val failedAuth = originalRequest.header("Authorization")
+                val authorized = synchronized(refreshLock) {
+                    val currentAccessToken = tokenManager.getAccessToken()
+                    if (currentAccessToken != null && "Bearer $currentAccessToken" != failedAuth) {
+                        true
+                    } else {
+                        refreshAccessToken(tokenManager)
+                    }
+                }
 
-                if (refreshed) {
+                if (authorized) {
                     // Retry original request with new token
                     val newAccessToken = tokenManager.getAccessToken()
                     val newRequest = originalRequest.newBuilder()
@@ -80,8 +94,12 @@ object AppModule {
                         .build()
                     response = chain.proceed(newRequest)
                 } else {
-                    // Refresh failed - clear auth and let app handle logout
+                    // Refresh failed - clear auth and return the original 401 so the app can log out.
+                    // The body must be readable: the logging interceptor reads it too.
                     tokenManager.clearAuthData()
+                    response = originalResponse.newBuilder()
+                        .body((originalBytes ?: ByteArray(0)).toResponseBody(originalContentType))
+                        .build()
                 }
             }
 

@@ -12,8 +12,6 @@ import com.yadadristay.domain.model.TransportRequestResponse
 import com.yadadristay.domain.model.AvailableRoom
 import com.yadadristay.domain.model.GatewayOrderInfo
 import com.yadadristay.domain.model.GatewayStatusInfo
-import com.yadadristay.domain.model.PaymentOptions
-import com.yadadristay.domain.model.UpiApp
 import com.yadadristay.domain.model.ReviewSummary
 import com.yadadristay.domain.repository.AuthRepository
 import com.yadadristay.domain.repository.AuthState
@@ -30,8 +28,6 @@ import com.yadadristay.domain.repository.NotificationRepository
 import com.yadadristay.domain.repository.Notification as DomainNotification
 import com.yadadristay.domain.repository.PaginatedResult
 import com.yadadristay.domain.repository.PaymentRepository
-import com.yadadristay.domain.repository.PaymentRequest
-import com.yadadristay.domain.repository.PaymentResponse
 import com.yadadristay.domain.repository.ProfileRepository
 import com.yadadristay.domain.repository.RegisterRequest
 import com.yadadristay.domain.repository.ReviewRepository
@@ -490,84 +486,15 @@ class PaymentRepositoryImpl @Inject constructor(
     private val authHeader: String
         get() = "Bearer ${tokenManager.getAccessToken() ?: ""}"
 
-    override suspend fun createPayment(request: PaymentRequest): Result<PaymentResponse> {
-        return try {
-            val screenshotPath = request.screenshot
-            if (screenshotPath.isNullOrBlank()) {
-                return Result.error(Exception("Please attach the payment screenshot"))
-            }
-            val file = File(screenshotPath)
-            if (!file.exists() || file.length() == 0L) {
-                return Result.error(Exception("The selected screenshot could not be read"))
-            }
-            if (request.upiId.isNullOrBlank()) {
-                return Result.error(Exception("Please enter the UPI ID you paid from"))
-            }
-
-            val mediaType = if (file.extension.equals("png", ignoreCase = true)) {
-                "image/png".toMediaTypeOrNull()
-            } else {
-                "image/jpeg".toMediaTypeOrNull()
-            }
-            val screenshotPart = MultipartBody.Part.createFormData(
-                "screenshot", file.name, file.asRequestBody(mediaType)
-            )
-            val textType = "text/plain".toMediaTypeOrNull()!!
-            val upiJson = org.json.JSONObject().apply {
-                put("vpa", request.upiId)
-                put("transactionRef", request.transactionId ?: "")
-            }.toString()
-
-            val response = apiClient.apiService.submitPayment(
-                authHeader = authHeader,
-                bookingId = request.bookingId.toRequestBody(textType),
-                transactionId = request.transactionId?.takeIf { it.isNotBlank() }?.toRequestBody(textType),
-                upi = upiJson.toRequestBody(textType),
-                screenshot = screenshotPart
-            )
-            if (response.isSuccessful && response.body()?.success == true) {
-                val payment = response.body()!!.data?.payment
-                Result.success(
-                    PaymentResponse(
-                        paymentId = payment?.paymentId ?: "",
-                        status = payment?.status ?: "pending_verification",
-                        message = response.body()?.message ?: "Payment submitted"
-                    )
-                )
-            } else {
-                Result.error(Exception(readErrorMessage(response)))
-            }
-        } catch (e: Exception) {
-            Result.error(e)
-        }
-    }
-
     private fun PaymentDetail.toDomainPayment(): PaymentInfo = PaymentInfo(
         paymentId = paymentId.ifBlank { id },
         amount = amount,
-        paymentMethod = "upi",
+        paymentMethod = gateway?.provider ?: "razorpay",
         status = status,
-        transactionId = upi?.transactionRef,
-        upiId = upi?.vpa,
-        screenshot = screenshot?.url,
+        transactionId = gateway?.paymentId ?: gateway?.orderId,
         paidAt = paidAt,
         verifiedAt = verifiedAt
     )
-
-    override suspend fun verifyPayment(paymentId: String, screenshot: String?, transactionId: String?): Result<PaymentInfo> {
-        return try {
-            val response = apiClient.apiService.verifyPayment(authHeader, paymentId, VerifyPaymentRequest(screenshot, transactionId))
-            if (response.isSuccessful && response.body()?.success == true) {
-                val payment = response.body()!!.data?.payment
-                    ?: return Result.error(Exception("Payment not found"))
-                Result.success(payment.toDomainPayment())
-            } else {
-                Result.error(Exception(readErrorMessage(response)))
-            }
-        } catch (e: Exception) {
-            Result.error(e)
-        }
-    }
 
     override suspend fun getPaymentDetail(paymentId: String): Result<PaymentInfo> {
         return try {
@@ -578,44 +505,6 @@ class PaymentRepositoryImpl @Inject constructor(
                 Result.success(payment.toDomainPayment())
             } else {
                 Result.error(Exception(readErrorMessage(response)))
-            }
-        } catch (e: Exception) {
-            Result.error(e)
-        }
-    }
-
-    override suspend fun uploadPaymentScreenshot(paymentId: String, imagePath: String): Result<String> {
-        return try {
-            val file = File(imagePath)
-            val mediaType = "image/*".toMediaTypeOrNull()!!
-            val requestFile = file.asRequestBody(mediaType)
-            val part = MultipartBody.Part.createFormData("image", file.name, requestFile)
-
-            val response = apiClient.apiService.uploadImage(authHeader, part)
-            if (response.isSuccessful && response.body()?.success == true) {
-                Result.success(response.body()!!.data?.url ?: "")
-            } else {
-                Result.error(Exception(readErrorMessage(response)))
-            }
-        } catch (e: Exception) {
-            Result.error(e)
-        }
-    }
-
-    override suspend fun getPaymentOptions(bookingId: String): Result<PaymentOptions> {
-        return try {
-            val response = apiClient.apiService.getPaymentOptions(authHeader, bookingId)
-            if (response.isSuccessful && response.body()?.success == true) {
-                val data = response.body()!!.data!!
-                Result.success(PaymentOptions(
-                    totalAmount = data.totalAmount,
-                    advanceAmount = data.advanceAmount,
-                    upiId = data.upiId,
-                    qrCodeUrl = data.qrCodeUrl,
-                    upiApps = data.upiApps.map { UpiApp(it.name, it.icon) }
-                ))
-            } else {
-                Result.error(Exception(response.body()?.message ?: "Failed to load payment options"))
             }
         } catch (e: Exception) {
             Result.error(e)

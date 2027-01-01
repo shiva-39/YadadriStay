@@ -1,5 +1,4 @@
 import { useState, useEffect } from 'react';
-import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 import { useRealtime } from '../services/sync';
 import toast from 'react-hot-toast';
@@ -8,21 +7,12 @@ import {
   Edit,
   Trash2,
   Search,
-  Filter,
   Calendar,
   User,
-  Phone,
   CreditCard,
-  Clock,
   Loader2,
   Save,
   X,
-  AlertCircle,
-  CheckCircle,
-  ChevronDown,
-  ChevronUp,
-  Eye,
-  Download,
   Building2,
 } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
@@ -65,7 +55,6 @@ const ID_TYPES = [
 ];
 
 export default function OfflineBookings() {
-  const { user } = useAuth();
   const [bookings, setBookings] = useState([]);
   const [lodges, setLodges] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -232,7 +221,6 @@ export default function OfflineBookings() {
       const total = Number(formData.totalAmount) || 0;
       const advance = Number(formData.advancePaid) || 0;
       const paymentStatus = total > 0 && advance >= total ? 'paid' : (advance > 0 ? 'partial' : 'pending');
-      let response;
       if (editingBooking) {
         const payload = {
           customerName: formData.customerName,
@@ -249,7 +237,7 @@ export default function OfflineBookings() {
           notes: formData.specialRequests || undefined,
           source: formData.source,
         };
-        response = await api.put(`/offline-bookings/${editingBooking._id}`, payload);
+        await api.put(`/offline-bookings/${editingBooking._id}`, payload);
         toast.success('Booking updated successfully!');
       } else {
         const payload = {
@@ -279,7 +267,7 @@ export default function OfflineBookings() {
           source: formData.source,
           notes: formData.specialRequests || undefined,
         };
-        response = await api.post('/offline-bookings', payload);
+        await api.post('/offline-bookings', payload);
         toast.success('Offline booking created successfully!');
       }
       closeModal();
@@ -315,8 +303,6 @@ export default function OfflineBookings() {
   const getStatusBadge = (status) => {
     const styles = {
       confirmed: 'badge-success',
-      pending_payment: 'badge-warning',
-      pending_verification: 'badge-info',
       cancelled: 'badge-danger',
       completed: 'badge-gray',
       checked_in: 'badge-info',
@@ -398,12 +384,9 @@ export default function OfflineBookings() {
             >
               <option value="">All Statuses</option>
               <option value="confirmed">Confirmed</option>
-              <option value="pending_payment">Pending Payment</option>
-              <option value="pending_verification">Pending Verification</option>
               <option value="cancelled">Cancelled</option>
               <option value="completed">Completed</option>
               <option value="checked_in">Checked In</option>
-              <option value="checked_out">Checked Out</option>
               <option value="no_show">No Show</option>
             </select>
             <input

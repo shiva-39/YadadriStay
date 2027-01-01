@@ -4,7 +4,8 @@ import Layout from './components/Layout';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import LodgeApprovals from './pages/LodgeApprovals';
-import PaymentVerification from './pages/PaymentVerification';
+import OwnerApprovals from './pages/OwnerApprovals';
+import Payments from './pages/Payments';
 import Users from './pages/Users';
 import Settings from './pages/Settings';
 import './index.css';
@@ -67,7 +68,8 @@ function AppRoutes() {
         <Route index element={<Navigate to="/dashboard" replace />} />
         <Route path="dashboard" element={<Dashboard />} />
         <Route path="lodge-approvals" element={<LodgeApprovals />} />
-        <Route path="payment-verification" element={<PaymentVerification />} />
+        <Route path="owner-approvals" element={<OwnerApprovals />} />
+        <Route path="payments" element={<Payments />} />
         <Route path="users" element={<Users />} />
         <Route path="settings" element={<Settings />} />
       </Route>

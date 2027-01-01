@@ -14,18 +14,8 @@ const adminSettingsSchema = new mongoose.Schema(
       default: 'global_settings',
     },
 
-    // Platform UPI Configuration
-    upi: {
-      vpa: {
-        type: String,
-        default: '',
-        trim: true,
-      },
-      qrCodeUrl: {
-        type: String,
-        default: '',
-      },
-      qrCodePublicId: String,
+    // Platform business name
+    business: {
       businessName: {
         type: String,
         default: 'Yadadri Stay',

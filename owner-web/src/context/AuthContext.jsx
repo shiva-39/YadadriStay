@@ -28,13 +28,31 @@ export function AuthProvider({ children }) {
 
   // Step 1: send a 6 digit OTP to the owner mobile number.
   const requestOtp = async (phone) => {
-    const response = await api.post('/auth/otp/request', { phone, purpose: 'login' });
+    const response = await api.post('/auth/otp/request', { phone, purpose: 'login', role: 'lodge_owner' });
+    return response.data.data;
+  };
+
+  // Sign up: send an OTP for a new lodge owner account.
+  const requestRegisterOtp = async (phone) => {
+    const response = await api.post('/auth/otp/request', { phone, purpose: 'register', role: 'lodge_owner' });
+    return response.data.data;
+  };
+
+  // Sign up: verify the OTP and create the lodge owner account (waits for admin approval).
+  const verifyRegisterOtp = async (phone, code, fullName) => {
+    const response = await api.post('/auth/otp/verify', {
+      phone,
+      code,
+      fullName,
+      purpose: 'register',
+      role: 'lodge_owner',
+    });
     return response.data.data;
   };
 
   // Step 2: check the OTP and open the owner session.
   const verifyOtp = async (phone, code) => {
-    const response = await api.post('/auth/otp/verify', { phone, code, purpose: 'login' });
+    const response = await api.post('/auth/otp/verify', { phone, code, purpose: 'login', role: 'lodge_owner' });
     const { user: userData, accessToken, token, refreshToken } = response.data.data;
     const authToken = accessToken || token;
 
@@ -61,6 +79,8 @@ export function AuthProvider({ children }) {
     user,
     loading,
     requestOtp,
+    requestRegisterOtp,
+    verifyRegisterOtp,
     verifyOtp,
     logout,
     updateUser,

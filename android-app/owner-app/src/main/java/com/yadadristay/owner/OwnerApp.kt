@@ -1,9 +1,12 @@
 package com.yadadristay.owner
 
 import android.Manifest
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,6 +73,7 @@ fun OwnerRoot(vm: OwnerViewModel = hiltViewModel()) {
             surface = Color.White
         )
     ) {
+        var showAddLodge by remember { mutableStateOf(false) }
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             when {
                 state.checkingSession -> Box(
@@ -77,8 +81,12 @@ fun OwnerRoot(vm: OwnerViewModel = hiltViewModel()) {
                     contentAlignment = Alignment.Center
                 ) { CircularProgressIndicator() }
 
-                !state.loggedIn -> LoginScreen(state, vm)
-                else -> OwnerHome(state, vm)
+                !state.loggedIn -> when {
+                    state.registeredForApproval -> PendingApprovalScreen(state, vm)
+                    else -> LoginScreen(state, vm)
+                }
+                showAddLodge -> AddLodgeScreen(state, vm, onClose = { showAddLodge = false })
+                else -> OwnerHome(state, vm, onAddLodge = { showAddLodge = true })
             }
         }
     }
@@ -86,18 +94,43 @@ fun OwnerRoot(vm: OwnerViewModel = hiltViewModel()) {
 
 @Composable
 private fun LoginScreen(state: OwnerUiState, vm: OwnerViewModel) {
+    val isRegister = state.authMode == "register"
     Column(
         modifier = Modifier
             .fillMaxSize()
             .imePadding()
+            .verticalScroll(rememberScrollState())
             .padding(24.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text("Yadadri Stay Owner", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = BrandGreen)
         Spacer(Modifier.height(6.dp))
-        Text("Lodge owner login", fontSize = 14.sp, color = Color.Gray)
-        Spacer(Modifier.height(24.dp))
+        Text(if (isRegister) "New lodge owner sign up" else "Lodge owner login", fontSize = 14.sp, color = Color.Gray)
+        Spacer(Modifier.height(18.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!isRegister) {
+                Button(onClick = { vm.switchAuthMode("login") }, enabled = !state.loading) { Text("Log in") }
+                OutlinedButton(onClick = { vm.switchAuthMode("register") }, enabled = !state.loading) { Text("Sign up") }
+            } else {
+                OutlinedButton(onClick = { vm.switchAuthMode("login") }, enabled = !state.loading) { Text("Log in") }
+                Button(onClick = { vm.switchAuthMode("register") }, enabled = !state.loading) { Text("Sign up") }
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+
+        if (isRegister) {
+            OutlinedTextField(
+                value = state.fullName,
+                onValueChange = vm::onFullNameChange,
+                label = { Text("Full name") },
+                singleLine = true,
+                enabled = !state.otpSent && !state.loading,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(10.dp))
+        }
 
         OutlinedTextField(
             value = state.phone,
@@ -131,6 +164,12 @@ private fun LoginScreen(state: OwnerUiState, vm: OwnerViewModel) {
             Spacer(Modifier.height(6.dp))
             Text("Development OTP: $it", color = BrandCoral, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
+        state.authNotice?.let {
+            Spacer(Modifier.height(10.dp))
+            Surface(color = Color(0xFFFFF3E0), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                Text(it, color = Color(0xFF8D4E00), fontSize = 13.sp, modifier = Modifier.padding(12.dp))
+            }
+        }
         state.error?.let {
             Spacer(Modifier.height(10.dp))
             Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
@@ -159,7 +198,7 @@ private fun LoginScreen(state: OwnerUiState, vm: OwnerViewModel) {
                 if (state.loading) {
                     CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
                 } else {
-                    Text("Verify and log in")
+                    Text(if (isRegister) "Verify and create account" else "Verify and log in")
                 }
             }
             Spacer(Modifier.height(4.dp))
@@ -175,7 +214,11 @@ private fun LoginScreen(state: OwnerUiState, vm: OwnerViewModel) {
 
         Spacer(Modifier.height(16.dp))
         Text(
-            "Only registered lodge owners can log in here.",
+            if (isRegister) {
+                "New lodge owner accounts go to the admin for approval. You can log in after the admin approves your account."
+            } else {
+                "Only approved lodge owners can log in. New here? Tap Sign up."
+            },
             fontSize = 12.sp,
             color = Color.Gray
         )
@@ -183,7 +226,34 @@ private fun LoginScreen(state: OwnerUiState, vm: OwnerViewModel) {
 }
 
 @Composable
-private fun OwnerHome(state: OwnerUiState, vm: OwnerViewModel) {
+private fun PendingApprovalScreen(state: OwnerUiState, vm: OwnerViewModel) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text("Request sent for approval", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = BrandGreen)
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "Your lodge owner account for +91 ${state.phone} is sent to the admin for approval.",
+            fontSize = 14.sp,
+            color = Color(0xFF424242)
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "After the admin approves your account, log in with your mobile number and OTP.",
+            fontSize = 13.sp,
+            color = Color.Gray
+        )
+        Spacer(Modifier.height(24.dp))
+        Button(onClick = vm::backToLogin, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+            Text("Back to login")
+        }
+    }
+}
+
+@Composable
+private fun OwnerHome(state: OwnerUiState, vm: OwnerViewModel, onAddLodge: () -> Unit) {
     var showAll by remember { mutableStateOf(false) }
     val today = LocalDate.now(ZoneId.of("Asia/Kolkata")).toString()
     val todayList = state.bookings.filter { it.isActiveToday(today) }
@@ -245,6 +315,32 @@ private fun OwnerHome(state: OwnerUiState, vm: OwnerViewModel) {
         }
         state.error?.let {
             Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        }
+
+        // Owner dashboard summary
+        val stats = state.stats
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OwnerStatTile("Rooms occupied today", "${stats.occupiedRooms}", Modifier.weight(1f))
+                OwnerStatTile("Rooms available today", "${stats.availableRooms}", Modifier.weight(1f))
+                OwnerStatTile("Arrivals today", "${stats.todaysArrivals}", Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OwnerStatTile("Upcoming 7 days", "${stats.upcomingReservations}", Modifier.weight(1f))
+                OwnerStatTile("Total bookings", "${stats.onlineBookingCount}", Modifier.weight(1f))
+                OwnerStatTile("Total rooms", "${stats.totalRooms}", Modifier.weight(1f))
+            }
+        }
+
+        // Add lodge action
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.End
+        ) {
+            OutlinedButton(onClick = onAddLodge) { Text("Add lodge") }
         }
 
         // Tabs
@@ -378,6 +474,182 @@ private fun BookingCard(booking: OwnerBooking, actingOn: String?, vm: OwnerViewM
 }
 
 @Composable
+private fun AddLodgeScreen(state: OwnerUiState, vm: OwnerViewModel, onClose: () -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var street by remember { mutableStateOf("") }
+    var city by remember { mutableStateOf("Yadagirigutta") }
+    var pincode by remember { mutableStateOf("508115") }
+    var phone by remember { mutableStateOf(state.phone) }
+    var description by remember { mutableStateOf("") }
+    var roomName by remember { mutableStateOf("") }
+    var price by remember { mutableStateOf("") }
+    var totalRooms by remember { mutableStateOf("1") }
+    var imageUri by remember { mutableStateOf<Uri?>(null) }
+
+    val photoPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri -> imageUri = uri }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .imePadding()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("Add lodge", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = BrandGreen)
+            TextButton(onClick = onClose, enabled = !state.addingLodge) { Text("Back") }
+        }
+        Text(
+            "Add your lodge, one room type and a photo. The admin will review it.",
+            fontSize = 13.sp,
+            color = Color.Gray
+        )
+
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = { Text("Lodge name") },
+            singleLine = true,
+            enabled = !state.addingLodge,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = street,
+            onValueChange = { street = it },
+            label = { Text("Street address") },
+            singleLine = true,
+            enabled = !state.addingLodge,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = city,
+                onValueChange = { city = it },
+                label = { Text("City") },
+                singleLine = true,
+                enabled = !state.addingLodge,
+                modifier = Modifier.weight(1f)
+            )
+            OutlinedTextField(
+                value = pincode,
+                onValueChange = { pincode = it.filter { c -> c.isDigit() }.take(6) },
+                label = { Text("Pincode") },
+                singleLine = true,
+                enabled = !state.addingLodge,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.weight(1f)
+            )
+        }
+        OutlinedTextField(
+            value = phone,
+            onValueChange = { phone = it.filter { c -> c.isDigit() }.take(10) },
+            label = { Text("Contact phone") },
+            singleLine = true,
+            enabled = !state.addingLodge,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = description,
+            onValueChange = { description = it },
+            label = { Text("Description (optional)") },
+            enabled = !state.addingLodge,
+            maxLines = 3,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Text("First room type", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = BrandGreen)
+        OutlinedTextField(
+            value = roomName,
+            onValueChange = { roomName = it },
+            label = { Text("Room name") },
+            singleLine = true,
+            enabled = !state.addingLodge,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = price,
+                onValueChange = { price = it.filter { c -> c.isDigit() || c == '.' }.take(7) },
+                label = { Text("Price per night (₹)") },
+                singleLine = true,
+                enabled = !state.addingLodge,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.weight(1f)
+            )
+            OutlinedTextField(
+                value = totalRooms,
+                onValueChange = { totalRooms = it.filter { c -> c.isDigit() }.take(3) },
+                label = { Text("Total rooms") },
+                singleLine = true,
+                enabled = !state.addingLodge,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        OutlinedButton(
+            onClick = { photoPicker.launch("image/*") },
+            enabled = !state.addingLodge,
+            modifier = Modifier.fillMaxWidth().height(48.dp)
+        ) {
+            Text(if (imageUri == null) "Choose lodge photo" else "Photo selected · Change")
+        }
+
+        state.info?.let { Text(it, color = SuccessGreen, fontSize = 13.sp) }
+        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
+
+        Button(
+            onClick = {
+                vm.createLodge(
+                    name = name,
+                    street = street,
+                    city = city,
+                    pincode = pincode,
+                    phone = phone,
+                    description = description,
+                    roomName = roomName,
+                    roomPrice = price,
+                    totalRooms = totalRooms,
+                    imageUri = imageUri?.toString()
+                )
+            },
+            enabled = !state.addingLodge,
+            modifier = Modifier.fillMaxWidth().height(48.dp)
+        ) {
+            if (state.addingLodge) {
+                CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+            } else {
+                Text("Submit for approval")
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun OwnerStatTile(label: String, value: String, modifier: Modifier = Modifier) {
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)) {
+            Text(value, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = BrandGreen)
+            Text(label, fontSize = 10.sp, color = Color.Gray, lineHeight = 12.sp)
+        }
+    }
+}
+
+@Composable
 private fun StatusChip(status: String) {
     val label: String
     val color: Color
@@ -386,7 +658,7 @@ private fun StatusChip(status: String) {
         "checked_in" -> { label = "Checked in"; color = Color(0xFF1565C0) }
         "checked_out", "completed" -> { label = "Completed"; color = Color(0xFF455A64) }
         "cancelled" -> { label = "Cancelled"; color = Color(0xFFC62828) }
-        "pending_payment", "pending_verification", "pending" -> { label = "Payment pending"; color = Color(0xFFEF6C00) }
+        "pending_payment", "pending" -> { label = "Payment pending"; color = Color(0xFFEF6C00) }
         else -> { label = status.replace('_', ' ').replaceFirstChar { it.uppercase() }; color = Color(0xFF616161) }
     }
     Surface(color = color.copy(alpha = 0.12f), shape = RoundedCornerShape(8.dp)) {

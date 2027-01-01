@@ -193,22 +193,8 @@ function Settings() {
 
                 {activeSection === 'payments' && (
                   <div className="space-y-6">
-                    <h3 className="section-title">Payment Methods</h3>
-                    <p className="text-gray-500">UPI is the default payment method. Saved payment methods will appear here.</p>
-                    <div className="bg-gray-50 rounded-lg p-4">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center">
-                            <svg className="w-5 h-5 text-blue-600" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41 4.09 4.08 7.09-7.09L19.62 12 9.83 19.18z"/></svg>
-                          </div>
-                          <div>
-                            <p className="font-medium">UPI</p>
-                            <p className="text-sm text-gray-500">yadadristay@upi</p>
-                          </div>
-                        </div>
-                        <button className="btn-outline text-sm">Change</button>
-                      </div>
-                    </div>
+                    <h3 className="section-title">Payments</h3>
+                    <p className="text-gray-500">Advance payments are processed securely by Razorpay. Yadadri Stay does not store your card or UPI details.</p>
                   </div>
                 )}
 

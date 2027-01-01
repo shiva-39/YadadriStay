@@ -7,16 +7,18 @@
 const crypto = require('crypto');
 const axios = require('axios');
 
-const RAZORPAY_API = 'https://api.razorpay.com/v1';
+const DEFAULT_RAZORPAY_API = 'https://api.razorpay.com/v1';
 
 const getConfig = () => {
   const keyId = (process.env.RAZORPAY_KEY_ID || '').trim();
   const keySecret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
   const webhookSecret = (process.env.RAZORPAY_WEBHOOK_SECRET || '').trim();
+  const apiBaseUrl = (process.env.RAZORPAY_API_BASE_URL || DEFAULT_RAZORPAY_API).trim().replace(/\/$/, '');
   return {
     keyId,
     keySecret,
     webhookSecret,
+    apiBaseUrl,
     enabled: Boolean(keyId && keySecret),
   };
 };
@@ -35,13 +37,13 @@ const safeEqual = (a, b) => {
  * Creates a Razorpay order. Amount must be in paise.
  */
 const createOrder = async ({ amount, currency = 'INR', receipt, notes = {} }) => {
-  const { keyId, keySecret } = getConfig();
+  const { keyId, keySecret, apiBaseUrl } = getConfig();
   if (!keyId || !keySecret) {
     throw new Error('Payment gateway is not configured');
   }
 
   const response = await axios.post(
-    `${RAZORPAY_API}/orders`,
+    `${apiBaseUrl}/orders`,
     {
       amount: Math.round(amount),
       currency,

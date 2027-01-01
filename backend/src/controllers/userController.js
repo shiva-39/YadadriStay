@@ -35,7 +35,7 @@ const getDashboard = async (req, res) => {
 
     const upcomingBookings = await Booking.find({
       customer: user._id,
-      status: { $in: ['confirmed', 'pending_payment', 'pending_verification'] },
+      status: { $in: ['confirmed', 'pending_payment'] },
       checkOutDate: { $gte: new Date() },
     })
       .populate('lodge', 'name address contact')
@@ -45,7 +45,7 @@ const getDashboard = async (req, res) => {
 
     const pendingPayments = await Payment.find({
       customer: user._id,
-      status: 'pending_verification',
+      status: 'awaiting_payment',
     }).populate('booking', 'bookingId checkInDate checkOutDate');
 
     dashboardData = {
@@ -61,7 +61,7 @@ const getDashboard = async (req, res) => {
 
     const pendingPayments = await Payment.find({
       lodge: { $in: await Lodge.find({ owner: user._id }).distinct('_id') },
-      status: 'pending_verification',
+      status: 'awaiting_payment',
     }).populate('booking', 'bookingId checkInDate checkOutDate');
 
     dashboardData = {
@@ -83,7 +83,7 @@ const getDashboard = async (req, res) => {
       Lodge.countDocuments(),
       Lodge.countDocuments({ status: 'pending_approval' }),
       Booking.countDocuments(),
-      Payment.countDocuments({ status: 'pending_verification' }),
+      Payment.countDocuments({ status: 'awaiting_payment' }),
       Payment.aggregate([
         { $match: { status: 'verified' } },
         { $group: { _id: null, total: { $sum: '$amount' } } },
@@ -330,7 +330,7 @@ const getBookingDetails = async (req, res) => {
   const booking = await Booking.findOne({ _id: id, customer: req.user._id })
     .populate('lodge', 'name address contact phone images policies')
     .populate('roomCategory', 'name type acType capacity amenities images')
-    .populate('payment', 'paymentId status amount upi screenshot verification');
+    .populate('payment', 'paymentId status amount gateway');
 
   if (!booking) {
     throw new NotFoundError('Booking not found');

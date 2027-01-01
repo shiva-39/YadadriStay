@@ -246,7 +246,7 @@ fun MyBookingsScreen(
  */
 private fun routeForBooking(booking: BookingUiModel): NavigationRoute =
     when (booking.status) {
-        BookingStatus.PENDING_PAYMENT, BookingStatus.PENDING_VERIFICATION ->
+        BookingStatus.PENDING_PAYMENT ->
             NavigationRoute.Payment(bookingId = booking.id)
         else -> NavigationRoute.BookingDetail(bookingId = booking.id)
     }
@@ -293,7 +293,7 @@ fun BookingCard(
     modifier: Modifier = Modifier.fillMaxWidth()
 ) {
     // The advance is still unpaid, so the main action returns to the payment screen.
-    val actionLabel = if (booking.status == BookingStatus.PENDING_PAYMENT || booking.status == BookingStatus.PENDING_VERIFICATION) {
+    val actionLabel = if (booking.status == BookingStatus.PENDING_PAYMENT) {
         str(LocalContext.current, Str.pay_now)
     } else {
         // Short label so both card buttons sit on one line.
@@ -412,7 +412,7 @@ fun BookingCard(
 
                 // Actions based on status
                 when (booking.status) {
-                    BookingStatus.PENDING, BookingStatus.PENDING_PAYMENT, BookingStatus.PENDING_VERIFICATION, BookingStatus.CONFIRMED -> {
+                    BookingStatus.PENDING, BookingStatus.PENDING_PAYMENT, BookingStatus.CONFIRMED -> {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -536,7 +536,7 @@ fun BookingCard(
 fun BookingStatusChip(status: BookingStatus) {
     // Soft-tinted status pills: amber pending, green confirmed, slate completed, red cancelled.
     val (bgColor, textColor) = when (status) {
-        BookingStatus.PENDING, BookingStatus.PENDING_PAYMENT, BookingStatus.PENDING_VERIFICATION ->
+        BookingStatus.PENDING, BookingStatus.PENDING_PAYMENT ->
             Color(0xFFFEF3C7) to Color(0xFF92400E)
         BookingStatus.CONFIRMED, BookingStatus.CHECKED_IN ->
             Color(0xFFDCFCE7) to Color(0xFF166534)

@@ -5,13 +5,10 @@ import com.yadadristay.domain.model.BookingForReview
 import com.yadadristay.domain.model.BookingSummary
 import com.yadadristay.domain.model.GatewayOrderInfo
 import com.yadadristay.domain.model.GatewayStatusInfo
-import com.yadadristay.domain.model.PaymentOptions
 import com.yadadristay.domain.repository.BookingRepository
 import com.yadadristay.domain.repository.CreateBookingRequest
 import com.yadadristay.domain.repository.PaginatedResult
 import com.yadadristay.domain.repository.PaymentRepository
-import com.yadadristay.domain.repository.PaymentRequest
-import com.yadadristay.domain.repository.PaymentResponse
 import com.yadadristay.domain.util.Result
 import com.yadadristay.domain.util.mapResult
 import javax.inject.Inject
@@ -130,37 +127,6 @@ class GetBookingSummaryUseCase @Inject constructor(
         } catch (e: Exception) {
             1
         }
-    }
-}
-
-class GetPaymentOptionsUseCase @Inject constructor(
-    private val paymentRepository: PaymentRepository
-) {
-    operator suspend fun invoke(bookingId: String): Result<PaymentOptions> {
-        return paymentRepository.getPaymentOptions(bookingId)
-    }
-}
-
-class InitiatePaymentUseCase @Inject constructor(
-    private val paymentRepository: PaymentRepository
-) {
-    operator suspend fun invoke(
-        bookingId: String,
-        paymentMethod: PaymentMethod,
-        amount: Double,
-        upiId: String? = null,
-        transactionId: String? = null,
-        screenshot: String? = null
-    ): Result<PaymentResponse> {
-        val request = PaymentRequest(
-            bookingId = bookingId,
-            amount = amount,
-            paymentMethod = paymentMethod.name,
-            upiId = upiId,
-            transactionId = transactionId,
-            screenshot = screenshot
-        )
-        return paymentRepository.createPayment(request)
     }
 }
 

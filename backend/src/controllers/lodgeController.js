@@ -537,7 +537,7 @@ const deleteLodge = async (req, res) => {
   // Check for active bookings
   const activeBookings = await Booking.countDocuments({
     lodge: lodge._id,
-    status: { $in: ['confirmed', 'pending_payment', 'pending_verification'] },
+    status: { $in: ['confirmed', 'pending_payment'] },
     checkOutDate: { $gte: new Date() },
   });
 
@@ -845,7 +845,7 @@ const deleteLodgeAdmin = async (req, res) => {
   // Check for active bookings
   const activeBookings = await Booking.countDocuments({
     lodge: lodge._id,
-    status: { $in: ['confirmed', 'pending_payment', 'pending_verification'] },
+    status: { $in: ['confirmed', 'pending_payment'] },
     checkOutDate: { $gte: new Date() },
   });
 

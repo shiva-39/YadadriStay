@@ -76,7 +76,6 @@ fun BookingConfirmationScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             val currentStatus = uiState.booking?.status
             val screenTitle = when (currentStatus) {
-                BookingStatus.PENDING_VERIFICATION -> "Payment Submitted"
                 BookingStatus.PENDING_PAYMENT -> "Booking Created"
                 else -> str(LocalContext.current, Str.booking_confirmed_title)
             }
@@ -133,15 +132,12 @@ fun BookingConfirmationContent(
     modifier: Modifier = Modifier.fillMaxWidth()
 ) {
     val context = LocalContext.current
-    val pendingVerification = booking.status == BookingStatus.PENDING_VERIFICATION
     val pendingPayment = booking.status == BookingStatus.PENDING_PAYMENT
     val headerTitle = when {
-        pendingVerification -> "Payment Submitted for Verification"
         pendingPayment -> "Booking Created"
         else -> str(context, Str.booking_confirmed_title)
     }
     val headerMessage = when {
-        pendingVerification -> "The admin will verify your advance payment and confirm your booking. Save this reference."
         pendingPayment -> "Pay the advance to confirm your booking. Save this reference."
         else -> str(context, Str.booking_confirmed_message)
     }
@@ -275,7 +271,7 @@ fun BookingConfirmationContent(
                     )
                     DetailRow(
                         icon = Icons.Filled.Payments,
-                        label = if (pendingVerification) "Advance submitted" else if (pendingPayment) "Advance due" else "Advance paid",
+                        label = if (pendingPayment) "Advance due" else "Advance paid",
                         value = "₹${booking.advancePaid}",
                         valueColor = Brand.Primary
                     )

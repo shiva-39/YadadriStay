@@ -305,7 +305,7 @@ const updateRoomCategory = async (req, res) => {
   // If category has active bookings, prevent certain changes
   const activeBookings = await Booking.countDocuments({
     roomCategory: category._id,
-    status: { $in: ['confirmed', 'pending_payment', 'pending_verification'] },
+    status: { $in: ['confirmed', 'pending_payment'] },
     checkOutDate: { $gte: new Date() },
   });
 
@@ -436,7 +436,7 @@ const deleteRoomCategory = async (req, res) => {
   // Check for active bookings
   const activeBookings = await Booking.countDocuments({
     roomCategory: category._id,
-    status: { $in: ['confirmed', 'pending_payment', 'pending_verification'] },
+    status: { $in: ['confirmed', 'pending_payment'] },
     checkOutDate: { $gte: new Date() },
   });
 

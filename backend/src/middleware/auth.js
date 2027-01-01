@@ -6,6 +6,7 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const ActivityLog = require('../models/ActivityLog');
+const { ownerAccessError, adminAccessError } = require('../utils/accountAccess');
 
 /**
  * Authenticate user via JWT token
@@ -50,6 +51,21 @@ const authenticate = async (req, res, next) => {
         success: false,
         message: 'Account is deactivated',
         code: 'ACCOUNT_DEACTIVATED',
+      });
+    }
+
+    // A live token must stop working when an owner is suspended or rejected,
+    // or when the single admin account rule is broken.
+    const accessError = user.role === 'lodge_owner'
+      ? await ownerAccessError(user)
+      : user.role === 'super_admin'
+        ? await adminAccessError(user)
+        : null;
+    if (accessError) {
+      return res.status(accessError.statusCode).json({
+        success: false,
+        message: accessError.message,
+        code: accessError.code,
       });
     }
 

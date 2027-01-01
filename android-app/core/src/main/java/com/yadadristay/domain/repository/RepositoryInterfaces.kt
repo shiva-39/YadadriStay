@@ -15,7 +15,6 @@ import com.yadadristay.domain.model.TransportRequest
 import com.yadadristay.domain.model.TransportRequestUiModel
 import com.yadadristay.domain.model.ReviewSummary
 import com.yadadristay.domain.model.AvailableRoom
-import com.yadadristay.domain.model.PaymentOptions
 import com.yadadristay.domain.model.GatewayOrderInfo
 import com.yadadristay.domain.model.GatewayStatusInfo
 import com.yadadristay.domain.util.Result
@@ -88,11 +87,7 @@ data class CreateBookingRequest(
 )
 
 interface PaymentRepository {
-    suspend fun createPayment(request: PaymentRequest): Result<PaymentResponse>
-    suspend fun verifyPayment(paymentId: String, screenshot: String?, transactionId: String?): Result<PaymentInfo>
     suspend fun getPaymentDetail(paymentId: String): Result<PaymentInfo>
-    suspend fun uploadPaymentScreenshot(paymentId: String, imagePath: String): Result<String>
-    suspend fun getPaymentOptions(bookingId: String): Result<PaymentOptions>
 
     /** Asks the server to create a gateway order for the advance amount. */
     suspend fun createGatewayOrder(bookingId: String): Result<GatewayOrderInfo>
@@ -103,13 +98,6 @@ interface PaymentRepository {
     /** Reads the payment state of a booking. */
     suspend fun getGatewayStatus(bookingId: String): Result<GatewayStatusInfo>
 }
-
-data class PaymentRequest(
-    val bookingId: String, val amount: Double, val paymentMethod: String,
-    val upiId: String?, val transactionId: String?, val screenshot: String?
-)
-
-data class PaymentResponse(val paymentId: String, val status: String, val message: String)
 
 interface ProfileRepository {
     suspend fun updateProfile(request: UpdateProfileRequest): Result<UserProfile>

@@ -483,7 +483,7 @@ fun TermsPrivacyScreen() {
                     title = "Privacy Policy",
                     points = listOf(
                         "We collect your name, phone number, email address and booking details so lodges can confirm and service your stay.",
-                        "Payment references and screenshots you upload are shared only with the lodge handling your booking.",
+                        "Payment confirmation details are shared only with the lodge handling your booking.",
                         "We do not sell personal data. Data is retained for accounting and legal requirements and then deleted.",
                         "You can request correction of your profile details from Edit Profile, or contact support to have your account removed.",
                         "Location data, if you allow it, is used only to show lodges near the temple."

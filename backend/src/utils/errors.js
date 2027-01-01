@@ -107,7 +107,6 @@ const handleDuplicateKeyError = (error) => {
   let message = `${field} already exists`;
   if (field === 'phone') message = 'Phone number already registered';
   if (field === 'email') message = 'Email already registered';
-  if (field === 'upi.transactionRef') message = 'Transaction reference already used';
 
   return new ConflictError(message, { field, value });
 };

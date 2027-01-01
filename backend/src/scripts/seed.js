@@ -113,13 +113,11 @@ async function seedLodgeOwner() {
       bankName: 'State Bank of India',
       branchName: 'Yadagirigutta Branch',
     },
-    upiId: 'rajeshkumar@upi',
     verificationStatus: 'approved',
     verifiedBy: null, // Will be set after admin creation
     verifiedAt: new Date(),
     commissionRate: 10,
     settlementCycle: 'monthly',
-    isActive: true,
   });
 
   console.log('✅ Lodge Owner created:', owner.phone);

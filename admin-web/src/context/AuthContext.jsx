@@ -34,13 +34,13 @@ export function AuthProvider({ children }) {
 
   // Step 1: send a 6 digit OTP to the admin mobile number.
   const requestOtp = async (phone) => {
-    const response = await api.post('/auth/otp/request', { phone, purpose: 'login' });
+    const response = await api.post('/auth/otp/request', { phone, purpose: 'login', role: 'super_admin' });
     return response.data.data;
   };
 
   // Step 2: check the OTP and open the admin session.
   const verifyOtp = async (phone, code) => {
-    const response = await api.post('/auth/otp/verify', { phone, code, purpose: 'login' });
+    const response = await api.post('/auth/otp/verify', { phone, code, purpose: 'login', role: 'super_admin' });
     const { user: userData, accessToken, token, refreshToken } = response.data.data;
     const authToken = accessToken || token;
 

@@ -42,7 +42,7 @@ export function Privacy() {
           items={[
             'Name, phone number, and email address that you give when you sign up or edit your profile.',
             'Booking details such as lodge, room type, dates, and number of guests.',
-            'Payment references and screenshots that you upload for manual UPI payments.',
+            'Payment details needed to process and confirm your booking through Razorpay.',
             'Location data only if you allow it on your device. We use it only to show lodges near the temple.',
             'Basic device and app data (for example app version and crash logs) to keep the service working.',
           ]}
@@ -54,7 +54,7 @@ export function Privacy() {
           items={[
             'To send one-time passwords (OTP) and keep your account secure.',
             'To share your booking with the lodge that handles your stay, so the lodge can confirm and service it.',
-            'Payment references and screenshots are shared only with the lodge that handles your booking.',
+            'Payment confirmation details are shared only with the lodge that handles your booking.',
             'To send booking updates and payment updates on the app and on your phone.',
             'To meet accounting and legal requirements.',
           ]}

@@ -9,7 +9,7 @@
     <string name="onboarding_title_2">Easy Booking</string>
     <string name="onboarding_desc_2">Book your stay in minutes with our simple and secure booking process</string>
     <string name="onboarding_title_3">Multiple Payment Options</string>
-    <string name="onboarding_desc_3">Pay via UPI, cards, net banking, or wallet - choose what works for you</string>
+    <string name="onboarding_desc_3">Pay securely through Razorpay - UPI or wallet - choose what works for you</string>
     <string name="get_started">Get Started</string>
     <string name="skip">Skip</string>
     <string name="next">Next</string>
@@ -123,8 +123,6 @@
     <string name="amount_to_pay">Amount to Pay</string>
     <string name="inclusive_of_taxes">Inclusive of all taxes</string>
     <string name="select_payment_method">Select Payment Method</string>
-    <string name="upi_payment">UPI Payment</string>
-    <string name="pay_via_upi_apps">Pay via GPay, PhonePe, Paytm, etc.</string>
     <string name="card_payment">Card Payment</string>
     <string name="credit_debit_card">Credit/Debit Card</string>
     <string name="net_banking">Net Banking</string>
@@ -132,9 +130,7 @@
     <string name="wallet">Wallet</string>
     <string name="paytm_phonepe_gpay">Paytm, PhonePe, GPay</string>
     <string name="scan_to_pay">Scan QR Code to Pay</string>
-    <string name="scan_with_upi_app">Scan with any UPI App</string>
     <string name="or_pay_with">Or pay with</string>
-    <string name="copy_upi_id">Copy UPI ID</string>
     <string name="card_details">Card Details</string>
     <string name="card_number">Card Number</string>
     <string name="expiry_date">Expiry Date</string>

@@ -54,18 +54,6 @@ class WriteReviewViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(reviewText = text)
     }
 
-    fun addImage() {
-        _uiState.value = _uiState.value.copy(
-            images = _uiState.value.images + "placeholder_${_uiState.value.images.size + 1}"
-        )
-    }
-
-    fun removeImage(imageUrl: String) {
-        _uiState.value = _uiState.value.copy(
-            images = _uiState.value.images.filter { it != imageUrl }
-        )
-    }
-
     fun submitReview() {
         val state = _uiState.value
         if (state.overallRating == 0 || state.reviewText.isBlank() || state.booking == null) return
@@ -78,7 +66,7 @@ class WriteReviewViewModel @Inject constructor(
                 overallRating = state.overallRating,
                 categoryRatings = state.categoryRatings,
                 comment = state.reviewText,
-                images = state.images
+                images = emptyList()
             )
 
             _uiState.value = _uiState.value.copy(isSubmitting = false)

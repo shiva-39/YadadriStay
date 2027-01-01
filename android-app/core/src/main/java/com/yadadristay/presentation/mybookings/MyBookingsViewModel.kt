@@ -55,7 +55,6 @@ class MyBookingsViewModel @Inject constructor(
             BookingFilter.UPCOMING -> _uiState.value.bookings.filter {
                 it.status == BookingStatus.PENDING ||
                     it.status == BookingStatus.PENDING_PAYMENT ||
-                    it.status == BookingStatus.PENDING_VERIFICATION ||
                     it.status == BookingStatus.CONFIRMED
             }
             BookingFilter.COMPLETED -> _uiState.value.bookings.filter { it.status == BookingStatus.COMPLETED }

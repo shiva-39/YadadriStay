@@ -124,7 +124,6 @@ const bookingSchema = new mongoose.Schema(
       type: String,
       enum: [
         'pending_payment',
-        'pending_verification',
         'confirmed',
         'checked_in',
         'completed',
@@ -229,12 +228,12 @@ bookingSchema.virtual('duration').get(function () {
 
 // Virtual for isActive
 bookingSchema.virtual('isActive').get(function () {
-  return ['confirmed', 'checked_in', 'pending_payment', 'pending_verification'].includes(this.status);
+  return ['confirmed', 'checked_in', 'pending_payment'].includes(this.status);
 });
 
 // Virtual for canCancel
 bookingSchema.virtual('canCancel').get(function () {
-  if (!['pending_payment', 'pending_verification', 'confirmed'].includes(this.status)) return false;
+  if (!['pending_payment', 'confirmed'].includes(this.status)) return false;
   const now = new Date();
   const checkIn = new Date(this.checkInDate);
   return checkIn > now;
@@ -336,7 +335,7 @@ bookingSchema.methods.calculatePricing = function (roomCategory, advancePercenta
 bookingSchema.methods.cancel = async function (cancelledBy, reason, refundAmount = 0) {
   // Unpaid / unverified bookings only hold a temporary reservation; confirmed
   // bookings own booked rooms. Release the right one so stock stays correct.
-  const wasHeld = ['pending_payment', 'pending_verification'].includes(this.status);
+  const wasHeld = this.status === 'pending_payment';
 
   this.status = 'cancelled';
   this.cancellation = {

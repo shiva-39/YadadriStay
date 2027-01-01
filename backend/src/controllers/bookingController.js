@@ -14,6 +14,17 @@ const ActivityLog = require('../models/ActivityLog');
 const { NotFoundError, ForbiddenError, BadRequestError, ConflictError } = require('../utils/errors');
 
 /**
+ * Advance percentage: room category setting, else platform default, else 20.
+ */
+const resolveAdvancePercentage = (roomCategory, settings) => {
+  const roomRate = Number(roomCategory?.pricingRules?.advancePercentage);
+  if (Number.isFinite(roomRate) && roomRate > 0 && roomRate <= 100) return roomRate;
+  const settingsRate = Number(settings?.payments?.defaultAdvancePercentage);
+  if (Number.isFinite(settingsRate) && settingsRate > 0 && settingsRate <= 100) return settingsRate;
+  return 20;
+};
+
+/**
  * Create new booking
  */
 const createBooking = async (req, res) => {
@@ -45,9 +56,9 @@ const createBooking = async (req, res) => {
     throw new ConflictError('Not enough rooms available for the selected dates');
   }
 
-  // The advance is a small fixed share of the room cost, not the lodge's own setting.
+  // Advance percentage: room category setting, else platform default, else 20.
   const settings = await AdminSettings.getSettings();
-  const advancePercentage = 10;
+  const advancePercentage = resolveAdvancePercentage(roomCategory, settings);
 
   // Create booking
   const booking = new Booking({
@@ -90,19 +101,12 @@ const createBooking = async (req, res) => {
     throw error;
   }
 
-  // Get UPI QR code for payment
-  const upiSettings = await AdminSettings.getSection('upi');
-  const upiQR = upiSettings.qrCodeUrl;
-
   // Create payment record
   const payment = await Payment.create({
     booking: booking._id,
     customer: customer._id,
     lodge: lodgeId,
     amount: booking.pricing.advanceAmount,
-    upi: {
-      vpa: upiSettings.vpa,
-    },
     status: 'awaiting_payment',
   });
 
@@ -128,7 +132,7 @@ const createBooking = async (req, res) => {
     user: lodge.owner,
     type: 'booking_confirmed',
     title: 'New Booking Received',
-    message: `New booking ${booking.bookingId}: ${customerName} booked ${roomCategory.name} at ${lodge.name}. Payment pending verification.`,
+    message: `New booking ${booking.bookingId}: ${customerName} booked ${roomCategory.name} at ${lodge.name}. Advance payment is pending.`,
     relatedEntity: { entityType: 'booking', entityId: booking._id },
     actionUrl: '/bookings',
     actionText: 'View Bookings',
@@ -148,9 +152,9 @@ const createBooking = async (req, res) => {
       user: admin._id,
       type: 'booking_confirmed',
       title: 'New Booking Received',
-      message: `New booking ${booking.bookingId}: ${customerName} booked ${roomCategory.name} at ${lodge.name}. Payment pending verification.`,
+      message: `New booking ${booking.bookingId}: ${customerName} booked ${roomCategory.name} at ${lodge.name}. Advance payment is pending.`,
       relatedEntity: { entityType: 'booking', entityId: booking._id },
-      actionUrl: '/payment-verification',
+      actionUrl: '/payments',
       actionText: 'View Payments',
       priority: 'normal',
       metadata: {
@@ -185,10 +189,7 @@ const createBooking = async (req, res) => {
         id: payment._id,
         paymentId: payment.paymentId,
         amount: payment.amount,
-        upi: {
-          vpa: payment.upi.vpa,
-          qrCodeUrl: upiQR,
-        },
+        status: payment.status,
       },
     },
   });
@@ -206,7 +207,7 @@ const getMyBookings = async (req, res) => {
   const bookings = await Booking.find(query)
     .populate('lodge', 'name address contact phone images')
     .populate('roomCategory', 'name type acType capacity images')
-    .populate('payment', 'paymentId status amount upi screenshot verification')
+    .populate('payment', 'paymentId status amount gateway')
     .sort({ createdAt: -1 })
     .skip((page - 1) * limit)
     .limit(parseInt(limit));
@@ -237,7 +238,7 @@ const getBookingById = async (req, res) => {
   let populateOptions = [
     { path: 'lodge', select: 'name address contact phone images policies' },
     { path: 'roomCategory', select: 'name type acType capacity amenities images' },
-    { path: 'payment', select: 'paymentId status amount upi screenshot verification' },
+    { path: 'payment', select: 'paymentId status amount gateway' },
   ];
 
   if (req.user.role === 'super_admin' || req.user.role === 'lodge_owner') {
@@ -268,8 +269,8 @@ const cancelBooking = async (req, res) => {
   if (req.user.role === 'super_admin') {
     // Admin can do full refund
     refundAmount = booking.pricing.advanceAmount;
-  } else if (booking.status === 'pending_payment' || booking.status === 'pending_verification') {
-    // No payment made or payment not verified - full refund of advance
+  } else if (booking.status === 'pending_payment') {
+    // No payment made yet - release the full advance
     refundAmount = booking.pricing.advanceAmount;
   } else {
     // Standard cancellation - no refund for advance (as per policy)
@@ -325,12 +326,12 @@ const checkIn = async (req, res) => {
     throw new BadRequestError('Only confirmed bookings can be checked in');
   }
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const checkInDate = new Date(booking.checkInDate);
-  checkInDate.setHours(0, 0, 0, 0);
+  // Compare calendar days in India time. Booking dates are stored at UTC midnight,
+  // so a local midnight compare fails on a same-day booking in IST.
+  const dayInIndia = (value) =>
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(value));
 
-  if (checkInDate > today) {
+  if (dayInIndia(booking.checkInDate) > dayInIndia(new Date())) {
     throw new BadRequestError('Cannot check in before check-in date');
   }
 
@@ -415,7 +416,8 @@ const downloadReceipt = async (req, res) => {
     const payment = await Payment.findById(booking.payment);
     if (payment) {
       doc.text(`Payment ID: ${payment.paymentId}`);
-      doc.text(`Transaction Ref: ${payment.upi.transactionRef}`);
+      doc.text(`Gateway Order ID: ${payment.gateway?.orderId || 'N/A'}`);
+      doc.text(`Gateway Payment ID: ${payment.gateway?.paymentId || 'N/A'}`);
       doc.text(`Payment Status: ${payment.status}`);
     }
   }
@@ -475,7 +477,7 @@ const getOwnerBookingById = async (req, res) => {
     .populate('customer', 'fullName phone email')
     .populate('lodge', 'name address contact policies')
     .populate('roomCategory', 'name type acType capacity amenities')
-    .populate('payment', 'paymentId status amount upi screenshot verification');
+    .populate('payment', 'paymentId status amount gateway');
 
   if (!booking) {
     throw new NotFoundError('Booking not found');
@@ -589,7 +591,7 @@ const getBookingByIdAdmin = async (req, res) => {
     .populate('customer', 'fullName phone email')
     .populate('lodge', 'name address contact policies')
     .populate('roomCategory', 'name type acType capacity amenities')
-    .populate('payment', 'paymentId status amount upi screenshot verification');
+    .populate('payment', 'paymentId status amount gateway');
 
   if (!booking) {
     throw new NotFoundError('Booking not found');
@@ -697,26 +699,19 @@ const rebookBooking = async (req, res) => {
 
   // Calculate pricing
   const settings = await AdminSettings.getSettings();
-  const lodge = await Lodge.findById(booking.lodge);
-  const advancePercentage = 10;
-  newBooking.calculatePricing(await RoomCategory.findById(booking.roomCategory), advancePercentage);
+  const roomCategory = await RoomCategory.findById(booking.roomCategory);
+  const advancePercentage = resolveAdvancePercentage(roomCategory, settings);
+  newBooking.calculatePricing(roomCategory, advancePercentage);
   newBooking.expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
   await newBooking.save();
 
   // Create payment record
-  const upiSettings = await AdminSettings.getSection('upi');
-  const upiQR = upiSettings.qrCodeUrl;
-
   const payment = await Payment.create({
     booking: newBooking._id,
     customer: customer._id,
     lodge: booking.lodge,
     amount: newBooking.pricing.advanceAmount,
-    upi: {
-      vpa: upiSettings.vpa,
-      qrCodeUrl: upiQR,
-    },
     status: 'awaiting_payment',
   });
 
@@ -749,10 +744,7 @@ const rebookBooking = async (req, res) => {
         id: payment._id,
         paymentId: payment.paymentId,
         amount: payment.amount,
-        upi: {
-          vpa: payment.upi.vpa,
-          qrCodeUrl: payment.upi.qrCodeUrl,
-        },
+        status: payment.status,
       },
     },
   });

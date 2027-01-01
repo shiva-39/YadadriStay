@@ -85,12 +85,9 @@ export const bookingsAPI = {
 }
 
 export const paymentsAPI = {
-  create: (data) => api.post('/payments', data, { headers: { 'Content-Type': 'multipart/form-data' } }),
-  getById: (id) => api.get(`/payments/${id}`),
-  getMyPayments: (params) => api.get('/payments', { params }),
   getByBooking: (bookingId) => api.get(`/payments/booking/${bookingId}`),
-  getOptions: (bookingId) => api.get(`/payments/booking/${bookingId}/options`),
-  verify: (paymentId, data) => api.post(`/payments/${paymentId}/verify`, data),
+  createGatewayOrder: (bookingId) => api.post(`/payments/booking/${bookingId}/gateway-order`),
+  verifyGateway: (data) => api.post('/payments/gateway/verify', data),
 }
 
 export const reviewsAPI = {

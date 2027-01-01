@@ -153,32 +153,11 @@ interface ApiService {
     ): Response<ApiResponse<BookingEnvelope>>
 
     // --------------------------------------------------------------- Payments
-    /**
-     * The API accepts the payment proof as multipart data: the screenshot file plus
-     * `bookingId`, an optional `transactionId` and an `upi` JSON object whose `vpa`
-     * identifies the account that paid.
-     */
-    @Multipart
-    @POST("payments")
-    suspend fun submitPayment(
-        @Header("Authorization") authHeader: String,
-        @Part("bookingId") bookingId: RequestBody,
-        @Part("transactionId") transactionId: RequestBody?,
-        @Part("upi") upi: RequestBody,
-        @Part screenshot: MultipartBody.Part
-    ): Response<ApiResponse<PaymentEnvelope>>
-
     @GET("payments/{paymentId}")
     suspend fun getPaymentDetail(
         @Header("Authorization") authHeader: String,
         @Path("paymentId") paymentId: String
     ): Response<ApiResponse<PaymentEnvelope>>
-
-    @GET("payments/booking/{bookingId}/options")
-    suspend fun getPaymentOptions(
-        @Header("Authorization") authHeader: String,
-        @Path("bookingId") bookingId: String
-    ): Response<ApiResponse<PaymentOptions>>
 
     /** Creates a gateway order for the advance amount. The server keeps the order id. */
     @POST("payments/booking/{bookingId}/gateway-order")
@@ -200,13 +179,6 @@ interface ApiService {
         @Header("Authorization") authHeader: String,
         @Path("bookingId") bookingId: String
     ): Response<ApiResponse<GatewayStatus>>
-
-    @POST("payments/{paymentId}/verify")
-    suspend fun verifyPayment(
-        @Header("Authorization") authHeader: String,
-        @Path("paymentId") paymentId: String,
-        @Body request: VerifyPaymentRequest
-    ): Response<ApiResponse<PaymentEnvelope>>
 
     // ----------------------------------------------------------------- Upload
     @Multipart

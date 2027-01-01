@@ -35,7 +35,7 @@ const getDashboard = async (req, res) => {
     pendingPaymentBookings,
     totalPayments,
     verifiedPayments,
-    pendingVerificationPayments,
+    failedPayments,
     totalRevenue,
     totalComplaints,
     openComplaints,
@@ -45,6 +45,7 @@ const getDashboard = async (req, res) => {
     pendingReviews,
     totalSettlements,
     pendingSettlements,
+    pendingLodgeOwners,
   ] = await Promise.all([
     User.countDocuments({ role: { $ne: 'super_admin' } }),
     User.countDocuments({ role: 'customer' }),
@@ -54,10 +55,10 @@ const getDashboard = async (req, res) => {
     Lodge.countDocuments({ status: 'pending_approval' }),
     Booking.countDocuments(),
     Booking.countDocuments({ status: 'confirmed' }),
-    Booking.countDocuments({ status: { $in: ['pending_payment', 'pending_verification'] } }),
+    Booking.countDocuments({ status: 'pending_payment' }),
     Payment.countDocuments(),
     Payment.countDocuments({ status: 'verified' }),
-    Payment.countDocuments({ status: 'pending_verification' }),
+    Payment.countDocuments({ 'gateway.status': 'failed' }),
     Payment.aggregate([
       { $match: { status: 'verified' } },
       { $group: { _id: null, total: { $sum: '$amount' } } },
@@ -70,6 +71,7 @@ const getDashboard = async (req, res) => {
     Review.countDocuments({ status: 'pending' }),
     Settlement.countDocuments(),
     Settlement.countDocuments({ status: 'pending' }),
+    LodgeOwner.countDocuments({ verificationStatus: 'pending' }),
   ]);
 
   const revenue = totalRevenue[0]?.total || 0;
@@ -78,13 +80,14 @@ const getDashboard = async (req, res) => {
   const recentBookings = await Booking.find()
     .populate('customer', 'fullName')
     .populate('lodge', 'name')
+    .populate('roomCategory', 'name')
     .sort({ createdAt: -1 })
     .limit(5);
 
-  const recentPayments = await Payment.find({ status: 'pending_verification' })
+  const recentPayments = await Payment.find({ status: 'verified' })
     .populate('customer', 'fullName')
     .populate('lodge', 'name')
-    .sort({ submittedAt: 1 })
+    .sort({ createdAt: -1 })
     .limit(5);
 
   const recentComplaints = await Complaint.find({ status: { $in: ['open', 'in_progress'] } })
@@ -101,6 +104,7 @@ const getDashboard = async (req, res) => {
           total: totalUsers,
           customers: totalCustomers,
           lodgeOwners: totalLodgeOwners,
+          pendingLodgeOwners,
         },
         lodges: {
           total: totalLodges,
@@ -115,7 +119,7 @@ const getDashboard = async (req, res) => {
         payments: {
           total: totalPayments,
           verified: verifiedPayments,
-          pendingVerification: pendingVerificationPayments,
+          failed: failedPayments,
           totalRevenue: revenue,
         },
         complaints: {
@@ -305,18 +309,47 @@ const updateUser = async (req, res) => {
     throw new BadRequestError('Cannot modify super admin');
   }
 
-  Object.keys(updates).forEach((key) => {
-    if (key !== 'password' && key !== 'refreshToken') {
-      user[key] = updates[key];
+  const nextRole = role && role !== 'super_admin' && role !== user.role ? role : null;
+
+  if (nextRole) {
+    // Mongoose discriminators cannot switch role on a saved document, so write
+    // the role change directly. A new lodge owner also needs a password for
+    // later profile saves; OTP login stays the normal way in.
+    const setFields = {};
+    Object.keys(updates).forEach((key) => {
+      if (key !== 'password' && key !== 'refreshToken') {
+        setFields[key] = updates[key];
+      }
+    });
+    if (isActive !== undefined) setFields.isActive = isActive;
+    setFields.role = nextRole;
+    if (nextRole === 'lodge_owner') {
+      // A new owner must wait for approval, even when the role change comes from Users.
+      setFields.verificationStatus = verificationStatus || 'pending';
+      const existing = await User.findById(id).select('+password');
+      if (!existing || !existing.password) {
+        const bcrypt = require('bcryptjs');
+        const crypto = require('crypto');
+        setFields.password = await bcrypt.hash(crypto.randomBytes(24).toString('hex'), 12);
+      }
     }
-  });
+    const result = await User.collection.updateOne({ _id: user._id }, { $set: setFields });
+    if (!result.matchedCount) {
+      throw new NotFoundError('User not found');
+    }
+  } else {
+    Object.keys(updates).forEach((key) => {
+      if (key !== 'password' && key !== 'refreshToken') {
+        user[key] = updates[key];
+      }
+    });
 
-  if (isActive !== undefined) user.isActive = isActive;
-  if (role && role !== 'super_admin') user.role = role;
+    if (isActive !== undefined) user.isActive = isActive;
+    await user.save();
+  }
 
-  await user.save();
-
-  if (user.role === 'lodge_owner' && verificationStatus) {
+  const finalRole = nextRole || user.role;
+  if (finalRole === 'lodge_owner' && verificationStatus) {
     const owner = await require('../models/LodgeOwner').findById(id);
     if (owner) {
       owner.verificationStatus = verificationStatus;
@@ -362,6 +395,118 @@ const deleteUser = async (req, res) => {
   res.json({
     success: true,
     message: 'User deactivated successfully',
+  });
+};
+
+/**
+ * Get lodge owners (admin). Filter by verificationStatus to review requests.
+ */
+const getOwners = async (req, res) => {
+  const { status, search, page = 1, limit = 50 } = req.query;
+
+  const query = {};
+  if (status) query.verificationStatus = status;
+  if (search) {
+    query.$or = [
+      { fullName: { $regex: search, $options: 'i' } },
+      { phone: { $regex: search, $options: 'i' } },
+      { businessName: { $regex: search, $options: 'i' } },
+    ];
+  }
+
+  const owners = await LodgeOwner.find(query)
+    .select('-password -refreshToken')
+    .sort({ createdAt: -1 })
+    .skip((page - 1) * limit)
+    .limit(parseInt(limit))
+    .lean();
+
+  const total = await LodgeOwner.countDocuments(query);
+  const ownerIds = owners.map((owner) => owner._id);
+  const lodges = ownerIds.length
+    ? await Lodge.find({ owner: { $in: ownerIds } }).select('owner').lean()
+    : [];
+  const lodgeCount = new Map();
+  lodges.forEach((lodge) => {
+    const key = String(lodge.owner);
+    lodgeCount.set(key, (lodgeCount.get(key) || 0) + 1);
+  });
+
+  res.json({
+    success: true,
+    data: {
+      owners: owners.map((owner) => ({
+        ...owner,
+        lodgeCount: lodgeCount.get(String(owner._id)) || 0,
+      })),
+      pagination: {
+        page: parseInt(page),
+        limit: parseInt(limit),
+        total,
+        pages: Math.ceil(total / limit),
+      },
+    },
+  });
+};
+
+/**
+ * Approve, reject or suspend a lodge owner account (admin).
+ */
+const updateOwnerVerification = async (req, res) => {
+  const { id } = req.params;
+  const { action, notes, reason } = req.body;
+
+  if (!['approve', 'reject', 'suspend'].includes(action)) {
+    throw new BadRequestError('Invalid action');
+  }
+
+  const owner = await LodgeOwner.findById(id);
+  if (!owner) {
+    throw new NotFoundError('Lodge owner not found');
+  }
+
+  const note = String(notes || reason || '').trim();
+  if (action !== 'approve' && !note) {
+    throw new BadRequestError(action === 'reject' ? 'Rejection reason is required' : 'Suspend reason is required');
+  }
+
+  if (action === 'approve') {
+    owner.verificationStatus = 'approved';
+    if (note) owner.verificationNotes = note;
+  } else {
+    owner.verificationStatus = action === 'reject' ? 'rejected' : 'suspended';
+    owner.verificationNotes = note;
+  }
+  owner.verifiedBy = req.user._id;
+  owner.verifiedAt = new Date();
+  await owner.save();
+
+  const title = action === 'approve' ? 'Account Approved!' : action === 'reject' ? 'Account Request Rejected' : 'Account Suspended';
+  const message = action === 'approve'
+    ? 'The admin approved your lodge owner account. You can now log in to the Yadadri Stay Owner app and add your lodge.'
+    : action === 'reject'
+      ? `Your lodge owner request was rejected. Reason: ${note}`
+      : `Your lodge owner account is suspended. Reason: ${note}`;
+
+  await Notification.createNotification({
+    user: owner._id,
+    type: action === 'approve' ? 'owner_approved' : 'owner_rejected',
+    title,
+    message,
+    priority: 'high',
+  });
+
+  await ActivityLog.logAuth(req.user, 'owner_verification', true, {
+    targetUserId: id,
+    action,
+    notes: note,
+    ip: req.ip,
+  });
+
+  res.json({
+    success: true,
+    message: action === 'approve' ? 'Lodge owner approved' : action === 'reject' ? 'Lodge owner request rejected' : 'Lodge owner suspended',
+    data: { owner: { id: owner._id, verificationStatus: owner.verificationStatus } },
   });
 };
 
@@ -615,114 +760,41 @@ const getBookings = async (req, res) => {
 };
 
 /**
- * Get pending payments
+ * Get all payments (read-only transactions list)
  */
-const getPendingPayments = async (req, res) => {
-  const { page = 1, limit = 20, lodgeId, startDate, endDate } = req.query;
+const getPayments = async (req, res) => {
+  const { page = 1, limit = 20, status, lodgeId, startDate, endDate } = req.query;
 
-  const filters = {};
-  if (lodgeId) filters.lodge = lodgeId;
+  const query = {};
+  if (status) query.status = status;
+  if (lodgeId) query.lodge = lodgeId;
   if (startDate || endDate) {
-    filters.submittedAt = {};
-    if (startDate) filters.submittedAt.$gte = new Date(startDate);
-    if (endDate) filters.submittedAt.$lte = new Date(endDate);
+    query.createdAt = {};
+    if (startDate) query.createdAt.$gte = new Date(startDate);
+    if (endDate) query.createdAt.$lte = new Date(endDate);
   }
 
-  const payments = await Payment.getPendingVerifications(filters);
+  const payments = await Payment.find(query)
+    .populate('booking', 'bookingId checkInDate checkOutDate status')
+    .populate('customer', 'fullName phone email')
+    .populate('lodge', 'name contact')
+    .sort({ createdAt: -1 })
+    .skip((page - 1) * parseInt(limit))
+    .limit(parseInt(limit));
 
-  const start = (page - 1) * limit;
-  const end = start + parseInt(limit);
-  const paginated = payments.slice(start, end);
+  const total = await Payment.countDocuments(query);
 
   res.json({
     success: true,
     data: {
-      payments: paginated,
+      payments,
       pagination: {
         page: parseInt(page),
         limit: parseInt(limit),
-        total: payments.length,
-        pages: Math.ceil(payments.length / limit),
+        total,
+        pages: Math.ceil(total / parseInt(limit)),
       },
     },
-  });
-};
-
-/**
- * Verify/reject payment
- */
-const verifyPayment = async (req, res) => {
-  const { id } = req.params;
-  const { action, notes, rejectionReason } = req.body;
-
-  const payment = await Payment.findById(id);
-  if (!payment) {
-    throw new NotFoundError('Payment not found');
-  }
-
-  if (!payment.canBeVerified) {
-    throw new BadRequestError('Payment cannot be verified in current state');
-  }
-
-  let updatedPayment;
-  if (action === 'approve') {
-    updatedPayment = await payment.verify(req.user._id, notes || '');
-  } else if (action === 'reject') {
-    if (!rejectionReason) {
-      throw new BadRequestError('Rejection reason is required');
-    }
-    updatedPayment = await payment.reject(req.user._id, rejectionReason);
-  } else {
-    throw new BadRequestError('Invalid action');
-  }
-
-  const booking = await Booking.findById(payment.booking)
-    .populate('lodge', 'name')
-    .populate('roomCategory', 'name')
-    .populate('customer', 'fullName')
-    .select('bookingId lodge roomCategory customer');
-  const bookingCode = (booking && booking.bookingId) || String(payment.booking);
-  const roomName = booking && booking.roomCategory ? booking.roomCategory.name : '';
-  const lodgeName = booking && booking.lodge ? booking.lodge.name : '';
-  const customerName = booking && booking.customer ? booking.customer.fullName : '';
-  const stayLabel = [lodgeName, roomName].filter(Boolean).join(' - ');
-  await Notification.createNotification({
-    user: payment.customer,
-    type: action === 'approve' ? 'payment_verified' : 'payment_rejected',
-    title: action === 'approve' ? 'Payment Verified' : 'Payment Rejected',
-    message: action === 'approve'
-      ? `Your payment for booking ${bookingCode}${stayLabel ? ` (${stayLabel})` : ''} has been verified. Your booking is now confirmed!`
-      : `Your payment for booking ${bookingCode} was rejected. Reason: ${rejectionReason}`,
-    relatedEntity: { entityType: 'payment', entityId: payment._id },
-    actionUrl: '/bookings',
-    actionText: 'View Booking',
-    priority: 'high',
-  });
-
-  const lodge = await Lodge.findById(payment.lodge);
-  if (lodge) {
-    await Notification.createNotification({
-      user: lodge.owner,
-      type: action === 'approve' ? 'payment_verified' : 'payment_rejected',
-      title: action === 'approve' ? 'Payment Verified' : 'Payment Rejected',
-      message: `Payment for booking ${bookingCode}${stayLabel ? ` (${stayLabel})` : ''}${customerName ? ` by ${customerName}` : ''} has been ${action === 'approve' ? 'verified' : 'rejected'}.`,
-      relatedEntity: { entityType: 'payment', entityId: payment._id },
-      actionUrl: '/bookings',
-      actionText: 'View Bookings',
-      priority: 'normal',
-    });
-  }
-
-  await ActivityLog.logPayment(req.user, updatedPayment, action === 'approve' ? 'verify' : 'reject', {
-    notes,
-    rejectionReason,
-    ip: req.ip,
-  });
-
-  res.json({
-    success: true,
-    message: `Payment ${action === 'approve' ? 'verified' : 'rejected'} successfully`,
-    data: { payment: updatedPayment },
   });
 };
 
@@ -1008,14 +1080,15 @@ module.exports = {
   getUserById,
   updateUser,
   deleteUser,
+  getOwners,
+  updateOwnerVerification,
   getLodges,
   getLodgeById,
   approveLodge,
   rejectLodge,
   updateLodgeStatus,
   getBookings,
-  getPendingPayments,
-  verifyPayment,
+  getPayments,
   getComplaints,
   getTransportRequests,
   getPendingReviews,

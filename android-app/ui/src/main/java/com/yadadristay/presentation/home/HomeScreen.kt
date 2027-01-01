@@ -367,7 +367,7 @@ private fun HomeHero() {
             color = Brand.TextPrimary
         )
         Text(
-            text = "Verified lodges, clear prices and simple UPI payments near Yadadri Temple.",
+            text = "Verified lodges, clear prices and simple online payments near Yadadri Temple.",
             fontSize = 14.sp,
             lineHeight = 21.sp,
             color = Brand.TextSecondary,

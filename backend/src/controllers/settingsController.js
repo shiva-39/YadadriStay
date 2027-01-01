@@ -6,8 +6,6 @@
 const AdminSettings = require('../models/AdminSettings');
 const Notification = require('../models/Notification');
 const ActivityLog = require('../models/ActivityLog');
-const { uploadUpiQrCode: uploadUpiQrCodeUtil } = require('../utils/cloudinary');
-const { storeImage } = require('../utils/media');
 const { BadRequestError } = require('../utils/errors');
 
 /**
@@ -29,7 +27,7 @@ const getSettingsSection = async (req, res) => {
   const { section } = req.params;
 
   const validSections = [
-    'upi', 'payments', 'timings', 'booking', 'cancellation',
+    'business', 'payments', 'timings', 'booking', 'cancellation',
     'commissions', 'lodgeApproval', 'reviews', 'notifications',
     'security', 'rateLimiting', 'upload', 'temple', 'features',
     'contact', 'legal',
@@ -60,8 +58,8 @@ const updateSettings = async (req, res) => {
     action: 'update_settings',
     actionCategory: 'settings',
     entityType: 'admin_settings',
-    // Audit rows need a real document id in entityId; the settings document is the target.
-    entityId: settings._id,
+    // The settings document uses a fixed string id, so keep it as a name.
+    entityName: String(settings._id),
     description: 'Updated platform settings',
     metadata: { sections: Object.keys(req.body) },
     ip: req.ip,
@@ -81,7 +79,7 @@ const updateSettingsSection = async (req, res) => {
   const { section } = req.params;
 
   const validSections = [
-    'upi', 'payments', 'timings', 'booking', 'cancellation',
+    'business', 'payments', 'timings', 'booking', 'cancellation',
     'commissions', 'lodgeApproval', 'reviews', 'notifications',
     'security', 'rateLimiting', 'upload', 'temple', 'features',
     'contact', 'legal',
@@ -101,8 +99,8 @@ const updateSettingsSection = async (req, res) => {
     action: 'update_settings_section',
     actionCategory: 'settings',
     entityType: 'admin_settings',
-    // Audit rows need a real document id in entityId; the settings document is the target.
-    entityId: settings._id,
+    // The settings document uses a fixed string id, so keep it as a name.
+    entityName: String(settings._id),
     description: `Updated ${section} settings`,
     metadata: { section },
     ip: req.ip,
@@ -112,41 +110,6 @@ const updateSettingsSection = async (req, res) => {
     success: true,
     message: `${section} settings updated successfully`,
     data: { settings: settings.toObject() },
-  });
-};
-
-/**
- * Upload UPI QR code
- */
-const uploadUpiQrCode = async (req, res) => {
-  if (!req.file) {
-    throw new BadRequestError('QR code image is required');
-  }
-
-  const result = await storeImage(req.file, (buffer) => uploadUpiQrCodeUtil(buffer));
-
-  const settings = await AdminSettings.getSettings();
-  settings.upi.qrCodeUrl = result.url;
-  settings.upi.qrCodePublicId = result.publicId;
-  await settings.save();
-
-  await ActivityLog.log({
-    user: req.user._id,
-    userRole: req.user.role,
-    userName: req.user.fullName,
-    action: 'upload_upi_qr',
-    actionCategory: 'settings',
-    entityType: 'admin_settings',
-    // Audit rows need a real document id in entityId; the settings document is the target.
-    entityId: settings._id,
-    description: 'Uploaded new UPI QR code',
-    ip: req.ip,
-  });
-
-  res.json({
-    success: true,
-    message: 'UPI QR code uploaded successfully',
-    data: { qrCodeUrl: result.url },
   });
 };
 
@@ -168,10 +131,6 @@ const getPublicSettings = async (req, res) => {
     supportedLanguages: settings.supportedLanguages,
     defaultLanguage: settings.defaultLanguage,
     defaultCurrency: settings.defaultCurrency,
-    upi: {
-      vpa: settings.upi.vpa,
-      qrCodeUrl: settings.upi.qrCodeUrl,
-    },
     payments: {
       defaultAdvancePercentage: settings.payments.defaultAdvancePercentage,
       acceptedMethods: settings.payments.acceptedMethods,
@@ -194,6 +153,5 @@ module.exports = {
   getSettingsSection,
   updateSettings,
   updateSettingsSection,
-  uploadUpiQrCode,
   getPublicSettings,
 };

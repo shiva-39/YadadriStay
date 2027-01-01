@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { Calendar, MapPin, Heart, AlertCircle, Loader2 } from 'lucide-react'
+import { Calendar } from 'lucide-react'
 import { bookingsAPI } from '../services/api'
 import { useRealtime } from '../services/sync'
 import { useAuth } from '../context/AuthContext'
@@ -8,7 +8,6 @@ import toast from 'react-hot-toast'
 
 const STATUS_COLORS = {
   pending_payment: 'bg-yellow-100 text-yellow-800',
-  pending_verification: 'bg-blue-100 text-blue-800',
   confirmed: 'bg-green-100 text-green-800',
   checked_in: 'bg-purple-100 text-purple-800',
   completed: 'bg-gray-100 text-gray-800',
@@ -18,7 +17,6 @@ const STATUS_COLORS = {
 
 const STATUS_LABELS = {
   pending_payment: 'Pending Payment',
-  pending_verification: 'Pending Verification',
   confirmed: 'Confirmed',
   checked_in: 'Checked In',
   completed: 'Completed',
@@ -55,7 +53,7 @@ export default function MyBookings() {
     if (isAuthenticated) loadBookings({ silent: true })
   }, { entities: ['booking', 'payment'] })
 
-  const upcomingStatuses = ['pending_payment', 'pending_verification', 'confirmed', 'checked_in']
+  const upcomingStatuses = ['pending_payment', 'confirmed', 'checked_in']
   const visibleBookings = bookings.filter((b) =>
     activeTab === 'upcoming' ? upcomingStatuses.includes(b.status) : !upcomingStatuses.includes(b.status)
   )

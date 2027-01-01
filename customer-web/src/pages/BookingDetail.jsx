@@ -8,7 +8,6 @@ import toast from 'react-hot-toast'
 
 const STATUS_COLORS = {
   pending_payment: 'bg-yellow-100 text-yellow-800',
-  pending_verification: 'bg-blue-100 text-blue-800',
   confirmed: 'bg-green-100 text-green-800',
   checked_in: 'bg-purple-100 text-purple-800',
   completed: 'bg-gray-100 text-gray-800',
@@ -20,7 +19,6 @@ const STATUS_COLORS = {
 
 const STATUS_LABELS = {
   pending_payment: 'Pending Payment',
-  pending_verification: 'Pending Verification',
   confirmed: 'Confirmed',
   checked_in: 'Checked In',
   completed: 'Completed',
@@ -120,7 +118,7 @@ export default function BookingDetail() {
   const dateNights = Math.round((new Date(booking.checkOutDate) - new Date(booking.checkInDate)) / 86400000)
   const nights = Number.isFinite(dateNights) && dateNights > 0 ? dateNights : (booking.nights || 1)
   const payable = ['pending_payment'].includes(booking.status)
-  const cancellable = ['pending_payment', 'pending_verification', 'confirmed'].includes(booking.status) &&
+  const cancellable = ['pending_payment', 'confirmed'].includes(booking.status) &&
     new Date(booking.checkInDate) > new Date()
 
   return (
@@ -146,11 +144,6 @@ export default function BookingDetail() {
               {booking.status === 'pending_payment' && (
                 <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 text-sm text-yellow-800">
                   Pay the advance before {booking.expiresAt ? new Date(booking.expiresAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '10 minutes pass'}. After that the booking expires and the rooms are released.
-                </div>
-              )}
-              {booking.status === 'pending_verification' && (
-                <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 text-sm text-blue-800">
-                  Your payment screenshot is with the admin. The booking is confirmed after the admin verifies the payment.
                 </div>
               )}
               {booking.status === 'expired' && (

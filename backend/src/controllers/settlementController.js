@@ -57,7 +57,7 @@ const getSettlementById = async (req, res) => {
   const settlement = await Settlement.findById(id)
     .populate('booking', 'bookingId checkInDate checkOutDate pricing')
     .populate('lodge', 'name address contact')
-    .populate('payment', 'paymentId upi')
+    .populate('payment', 'paymentId status amount gateway')
     .populate('processedBy', 'fullName');
 
   if (!settlement) {
@@ -123,7 +123,7 @@ const getSettlementByIdAdmin = async (req, res) => {
     .populate('lodgeOwner', 'fullName phone email bankDetails')
     .populate('lodge', 'name address contact')
     .populate('booking', 'bookingId checkInDate checkOutDate pricing')
-    .populate('payment', 'paymentId upi')
+    .populate('payment', 'paymentId status amount gateway')
     .populate('processedBy', 'fullName');
 
   if (!settlement) {

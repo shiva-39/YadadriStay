@@ -173,21 +173,6 @@ const uploadRoomImage = async (buffer, lodgeId, categoryId, options = {}) => {
 };
 
 /**
- * Upload payment screenshot
- */
-const uploadPaymentScreenshot = async (buffer, paymentId, options = {}) => {
-  return uploadBuffer(buffer, {
-    folder: 'yadadri-stay/payments',
-    tags: ['payment', 'screenshot', paymentId],
-    transformation: [
-      { width: 1200, height: 1200, crop: 'limit', quality: 'auto' },
-      { fetch_format: 'auto' },
-    ],
-    ...options,
-  });
-};
-
-/**
  * Upload review images
  */
 const uploadReviewImage = async (buffer, reviewId, options = {}) => {
@@ -223,21 +208,6 @@ const uploadProfileImage = async (buffer, userId, options = {}) => {
     tags: ['profile', userId],
     transformation: [
       { width: 400, height: 400, crop: 'fill', gravity: 'face', quality: 'auto' },
-      { fetch_format: 'auto' },
-    ],
-    ...options,
-  });
-};
-
-/**
- * Upload UPI QR Code
- */
-const uploadUpiQrCode = async (buffer, options = {}) => {
-  return uploadBuffer(buffer, {
-    folder: 'yadadri-stay/upi',
-    tags: ['upi', 'qr-code'],
-    transformation: [
-      { width: 800, height: 800, crop: 'limit', quality: 'auto' },
       { fetch_format: 'auto' },
     ],
     ...options,
@@ -302,11 +272,9 @@ module.exports = {
   getVideoThumbnailUrl,
   uploadLodgeImage,
   uploadRoomImage,
-  uploadPaymentScreenshot,
   uploadReviewImage,
   uploadComplaintAttachment,
   uploadProfileImage,
-  uploadUpiQrCode,
   uploadLodgeDocument,
   searchResources,
   getUsageStats,

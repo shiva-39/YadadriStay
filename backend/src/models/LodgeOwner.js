@@ -36,11 +36,6 @@ const lodgeOwnerSchema = new mongoose.Schema(
       bankName: String,
       branchName: String,
     },
-    upiId: {
-      type: String,
-      trim: true,
-      lowercase: true,
-    },
     documents: {
       gstCertificate: String,
       panCard: String,
@@ -99,10 +94,6 @@ const lodgeOwnerSchema = new mongoose.Schema(
     totalReviews: {
       type: Number,
       default: 0,
-    },
-    isActive: {
-      type: Boolean,
-      default: true,
     },
   },
   {
@@ -170,10 +161,10 @@ lodgeOwnerSchema.methods.getDashboardStats = async function () {
     }
   }
 
-  // Pending payment verification
-  const pendingVerification = await Payment.countDocuments({
+  // Bookings waiting for the advance payment
+  const pendingPayments = await Payment.countDocuments({
     lodge: { $in: lodgeIds },
-    status: 'pending_verification',
+    status: 'awaiting_payment',
   });
 
   // All online bookings that count toward the owner's business (completed stays stay counted)
@@ -206,7 +197,7 @@ lodgeOwnerSchema.methods.getDashboardStats = async function () {
     upcomingReservations: upcoming,
     availableRooms,
     occupiedRooms,
-    pendingPaymentVerification: pendingVerification,
+    pendingPayments,
     onlineBookingCount: onlineBookings,
     offlineBookingCount: offlineBookings,
     pendingSettlementAmount: settlementAgg[0]?.total || 0,

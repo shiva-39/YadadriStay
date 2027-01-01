@@ -5,9 +5,13 @@ import com.yadadristay.data.model.ApiResponse
 import com.yadadristay.data.model.User
 import retrofit2.Response
 import retrofit2.Retrofit
+import okhttp3.MultipartBody
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.Multipart
 import retrofit2.http.POST
+import retrofit2.http.PUT
+import retrofit2.http.Part
 import retrofit2.http.Path
 import retrofit2.http.Query
 import javax.inject.Inject
@@ -45,6 +49,35 @@ data class OwnerAuthData(
     @Json(name = "refreshToken") val refreshToken: String
 )
 
+data class OwnerRegisterVerify(
+    @Json(name = "phone") val phone: String,
+    @Json(name = "code") val code: String,
+    @Json(name = "fullName") val fullName: String,
+    @Json(name = "purpose") val purpose: String = "register",
+    @Json(name = "role") val role: String = ROLE_OWNER
+)
+
+data class OwnerRegisterData(
+    @Json(name = "user") val user: User,
+    @Json(name = "pendingApproval") val pendingApproval: Boolean = false
+)
+
+data class OwnerStatsData(
+    @Json(name = "stats") val stats: OwnerStats = OwnerStats()
+)
+
+data class OwnerStats(
+    @Json(name = "totalRoomCategories") val totalRoomCategories: Int = 0,
+    @Json(name = "totalRooms") val totalRooms: Int = 0,
+    @Json(name = "todaysArrivals") val todaysArrivals: Int = 0,
+    @Json(name = "upcomingReservations") val upcomingReservations: Int = 0,
+    @Json(name = "availableRooms") val availableRooms: Int = 0,
+    @Json(name = "occupiedRooms") val occupiedRooms: Int = 0,
+    @Json(name = "pendingPayments") val pendingPayments: Int = 0,
+    @Json(name = "onlineBookingCount") val onlineBookingCount: Int = 0,
+    @Json(name = "totalRevenue") val totalRevenue: Double = 0.0
+)
+
 // ---------------------------------------------------------------------------
 // Owner bookings
 // ---------------------------------------------------------------------------
@@ -79,7 +112,7 @@ data class OwnerBooking(
     /** True when the booking needs the owner today: arrival today or guest is staying. */
     fun isActiveToday(today: String): Boolean = when (status) {
         "checked_in" -> true
-        "confirmed", "pending_verification", "pending_payment", "pending" ->
+        "confirmed", "pending_payment", "pending" ->
             checkInDay == today || (checkInDay <= today && checkOutDay > today)
         else -> checkInDay == today
     }
@@ -124,6 +157,65 @@ data class SimpleOk(
 )
 
 // ---------------------------------------------------------------------------
+// Lodge creation
+// ---------------------------------------------------------------------------
+
+data class OwnerLodgeAddress(
+    @Json(name = "street") val street: String,
+    @Json(name = "city") val city: String,
+    @Json(name = "state") val state: String = "Telangana",
+    @Json(name = "pincode") val pincode: String,
+    @Json(name = "coordinates") val coordinates: List<Double> = listOf(78.9417, 17.0833),
+    @Json(name = "distanceFromTemple") val distanceFromTemple: Double = 1.0
+)
+
+data class OwnerLodgeContact(
+    @Json(name = "phone") val phone: String
+)
+
+data class OwnerCreateLodgeRequest(
+    @Json(name = "name") val name: String,
+    @Json(name = "description") val description: String? = null,
+    @Json(name = "address") val address: OwnerLodgeAddress,
+    @Json(name = "contact") val contact: OwnerLodgeContact
+)
+
+data class OwnerLodgeBrief(
+    @Json(name = "_id") val id: String = "",
+    @Json(name = "name") val name: String = "",
+    @Json(name = "status") val status: String = ""
+)
+
+data class OwnerLodgeEnvelope(
+    @Json(name = "lodge") val lodge: OwnerLodgeBrief = OwnerLodgeBrief()
+)
+
+data class OwnerRoomCapacity(
+    @Json(name = "adults") val adults: Int = 2,
+    @Json(name = "children") val children: Int = 0,
+    @Json(name = "maxOccupancy") val maxOccupancy: Int = 2
+)
+
+data class OwnerRoomPricing(
+    @Json(name = "basePrice") val basePrice: Double,
+    @Json(name = "weekendPrice") val weekendPrice: Double = basePrice,
+    @Json(name = "currency") val currency: String = "INR",
+    @Json(name = "taxInclusive") val taxInclusive: Boolean = true
+)
+
+data class OwnerCreateRoomRequest(
+    @Json(name = "lodgeId") val lodgeId: String,
+    @Json(name = "name") val name: String,
+    @Json(name = "description") val description: String? = null,
+    @Json(name = "type") val type: String = "double",
+    @Json(name = "acType") val acType: String = "ac",
+    @Json(name = "capacity") val capacity: OwnerRoomCapacity = OwnerRoomCapacity(),
+    @Json(name = "pricing") val pricing: OwnerRoomPricing,
+    @Json(name = "totalRooms") val totalRooms: Int,
+    @Json(name = "isActive") val isActive: Boolean = true
+)
+
+// ---------------------------------------------------------------------------
 // Notifications
 // ---------------------------------------------------------------------------
 
@@ -158,6 +250,12 @@ interface OwnerApiService {
     @POST("auth/otp/verify")
     suspend fun verifyOtp(@Body body: OwnerOtpVerify): Response<ApiResponse<OwnerAuthData>>
 
+    @POST("auth/otp/verify")
+    suspend fun verifyRegister(@Body body: OwnerRegisterVerify): Response<ApiResponse<OwnerRegisterData>>
+
+    @GET("users/owner/stats")
+    suspend fun ownerStats(): Response<ApiResponse<OwnerStatsData>>
+
     @GET("bookings/owner")
     suspend fun ownerBookings(
         @Query("page") page: Int = 1,
@@ -170,6 +268,22 @@ interface OwnerApiService {
     @POST("bookings/owner/{id}/checkout")
     suspend fun checkOut(@Path("id") id: String): Response<ApiResponse<OwnerMessage>>
 
+    @POST("lodges/owner")
+    suspend fun createLodge(@Body body: OwnerCreateLodgeRequest): Response<ApiResponse<OwnerLodgeEnvelope>>
+
+    @Multipart
+    @PUT("lodges/owner/{id}")
+    suspend fun uploadLodgeImage(
+        @Path("id") id: String,
+        @Part images: MultipartBody.Part
+    ): Response<ApiResponse<OwnerLodgeEnvelope>>
+
+    @POST("rooms/owner")
+    suspend fun createRoom(@Body body: OwnerCreateRoomRequest): Response<ApiResponse<SimpleOk>>
+
+    @POST("lodges/owner/{id}/submit-approval")
+    suspend fun submitLodge(@Path("id") id: String): Response<ApiResponse<OwnerMessage>>
+
     @GET("notifications")
     suspend fun notifications(@Query("limit") limit: Int = 30): Response<ApiResponse<OwnerNotificationsData>>
 
@@ -181,20 +295,28 @@ interface OwnerApiService {
 class OwnerApi @Inject constructor(retrofit: Retrofit) {
     val service: OwnerApiService = retrofit.create(OwnerApiService::class.java)
 
-    /** Reads the backend `message` from an error body, with a plain fallback. */
-    fun errorMessage(response: Response<*>): String {
+    /** Reads the backend `code` and `message` from an error body once. */
+    fun parseError(response: Response<*>): Pair<String?, String> {
         val raw = runCatching { response.errorBody()?.string() }.getOrNull()
+        var message: String? = null
+        var code: String? = null
         if (!raw.isNullOrBlank()) {
-            val message = runCatching { org.json.JSONObject(raw).optString("message") }.getOrNull()
-            if (!message.isNullOrBlank()) return message
+            runCatching { org.json.JSONObject(raw) }.getOrNull()?.let { json ->
+                message = json.optString("message").takeIf { it.isNotBlank() }
+                code = json.optString("code").takeIf { it.isNotBlank() }
+            }
         }
-        return when (response.code()) {
+        val fallback = when (response.code()) {
             401 -> "Your session expired. Please log in again."
             403 -> "This account is not allowed to use the owner app."
             429 -> "Too many requests. Please wait and try again."
             else -> "Request failed (${response.code()}). Please try again."
         }
+        return code to (message ?: fallback)
     }
+
+    /** Reads the backend `message` from an error body, with a plain fallback. */
+    fun errorMessage(response: Response<*>): String = parseError(response).second
 }
 
 const val ROLE_OWNER = "lodge_owner"

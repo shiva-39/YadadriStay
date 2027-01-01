@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   Building2,
   CreditCard,
+  UserCheck,
   Users,
   Settings,
   LogOut,
@@ -27,7 +28,8 @@ const formatNotificationTime = (value) => {
 const navigation = [
   { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
   { name: 'Lodge Approvals', href: '/lodge-approvals', icon: Building2 },
-  { name: 'Payment Verification', href: '/payment-verification', icon: CreditCard },
+  { name: 'Owner Approvals', href: '/owner-approvals', icon: UserCheck },
+  { name: 'Payments', href: '/payments', icon: CreditCard },
   { name: 'Users', href: '/users', icon: Users },
   { name: 'Settings', href: '/settings', icon: Settings },
 ];

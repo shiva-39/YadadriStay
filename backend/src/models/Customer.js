@@ -75,7 +75,7 @@ customerSchema.virtual('upcomingBookings', {
   ref: 'Booking',
   localField: '_id',
   foreignField: 'customer',
-  match: { status: { $in: ['confirmed', 'pending_payment', 'pending_verification'] }, checkOutDate: { $gte: new Date() } },
+  match: { status: { $in: ['confirmed', 'pending_payment'] }, checkOutDate: { $gte: new Date() } },
 });
 
 // Virtual for booking history

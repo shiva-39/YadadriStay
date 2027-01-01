@@ -5,28 +5,18 @@ import { useRealtime } from '../services/sync';
 import toast from 'react-hot-toast';
 import {
   Search,
-  Filter,
   Users as UsersIcon,
   User,
   Shield,
   Building2,
-  Mail,
-  Phone,
-  MapPin,
   MoreHorizontal,
-  Loader2,
   ChevronLeft,
   ChevronRight,
-  CheckCircle,
-  AlertCircle,
   XCircle,
   Lock,
   Unlock,
   Trash2,
-  Edit,
   Eye,
-  Plus,
-  Download,
   X,
 } from 'lucide-react';
 import { format } from 'date-fns';
@@ -567,10 +557,6 @@ export default function Users() {
                         <div className="flex justify-between">
                           <dt className="text-gray-500">PAN Number</dt>
                           <dd className="font-mono">{viewingUser.panNumber || 'N/A'}</dd>
-                        </div>
-                        <div className="flex justify-between">
-                          <dt className="text-gray-500">UPI ID</dt>
-                          <dd>{viewingUser.upiId || 'N/A'}</dd>
                         </div>
                         <div className="flex justify-between">
                           <dt className="text-gray-500">Bank Name</dt>

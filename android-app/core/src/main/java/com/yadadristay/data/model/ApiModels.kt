@@ -167,8 +167,7 @@ data class PaymentDetail(
     @Json(name = "paymentId") val paymentId: String = "",
     @Json(name = "amount") val amount: Double = 0.0,
     @Json(name = "status") val status: String = "",
-    @Json(name = "upi") val upi: UpiInfo? = null,
-    @Json(name = "screenshot") val screenshot: ScreenshotInfo? = null,
+    @Json(name = "gateway") val gateway: PaymentGatewayInfo? = null,
     @Json(name = "paidAt") val paidAt: String? = null,
     @Json(name = "verifiedAt") val verifiedAt: String? = null
 )
@@ -251,7 +250,6 @@ data class User(
     @Json(name = "businessName") val businessName: String? = null,
     @Json(name = "gstNumber") val gstNumber: String? = null,
     @Json(name = "panNumber") val panNumber: String? = null,
-    @Json(name = "upiId") val upiId: String? = null,
     @Json(name = "bankName") val bankName: String? = null,
     @Json(name = "accountNumber") val accountNumber: String? = null,
     @Json(name = "ifscCode") val ifscCode: String? = null,
@@ -585,10 +583,10 @@ data class Booking(
     val cancellationReason: String? get() = cancellation?.reason
 
     val isUpcoming: Boolean
-        get() = status in listOf("confirmed", "pending_payment", "pending_verification", "pending")
+        get() = status in listOf("confirmed", "pending_payment", "pending")
 
     val canCancel: Boolean
-        get() = status in listOf("confirmed", "pending_payment", "pending_verification", "pending")
+        get() = status in listOf("confirmed", "pending_payment", "pending")
 }
 
 data class BookingGuests(
@@ -619,30 +617,21 @@ data class BookingPricing(
 data class PaymentInfo(
     @Json(name = "paymentId") val paymentId: String? = null,
     @Json(name = "amount") val amount: Double = 0.0,
-    @Json(name = "paymentMethod") val paymentMethod: String? = null,
     @Json(name = "status") val status: String = "",
-    @Json(name = "upi") val upi: UpiInfo? = null,
-    @Json(name = "screenshot") val screenshot: ScreenshotInfo? = null,
-    @Json(name = "transactionId") val transactionId: String? = null,
+    @Json(name = "gateway") val gateway: PaymentGatewayInfo? = null,
     @Json(name = "paidAt") val paidAt: String? = null,
     @Json(name = "verifiedAt") val verifiedAt: String? = null
 ) {
-    val effectiveTransactionId: String? get() = transactionId ?: upi?.transactionRef
-    val method: String get() = paymentMethod ?: "upi"
-    val upiId: String? get() = upi?.vpa
-    val screenshotUrl: String? get() = screenshot?.url
+    val effectiveTransactionId: String? get() = gateway?.paymentId ?: gateway?.orderId
+    val method: String get() = gateway?.provider ?: "razorpay"
 }
 
-data class UpiInfo(
-    @Json(name = "vpa") val vpa: String? = null,
-    @Json(name = "transactionRef") val transactionRef: String? = null,
-    @Json(name = "payerName") val payerName: String? = null,
-    @Json(name = "qrCodeUrl") val qrCodeUrl: String? = null
-)
-
-data class ScreenshotInfo(
-    @Json(name = "url") val url: String? = null,
-    @Json(name = "uploadedAt") val uploadedAt: String? = null
+data class PaymentGatewayInfo(
+    @Json(name = "provider") val provider: String? = null,
+    @Json(name = "orderId") val orderId: String? = null,
+    @Json(name = "paymentId") val paymentId: String? = null,
+    @Json(name = "status") val status: String? = null,
+    @Json(name = "failureReason") val failureReason: String? = null
 )
 
 data class CreateBookingRequest(
@@ -668,56 +657,27 @@ data class CancelBookingRequest(
     @Json(name = "reason") val reason: String
 )
 
-data class VerifyPaymentRequest(
-    @Json(name = "screenshot") val screenshot: String? = null,
-    @Json(name = "transactionId") val transactionId: String? = null
-)
-
 // ---------------------------------------------------------------------------
-// Payments
+// Razorpay gateway payment
 // ---------------------------------------------------------------------------
 
-data class PaymentOptions(
-    @Json(name = "totalAmount") val totalAmount: Int = 0,
-    @Json(name = "advanceAmount") val advanceAmount: Int = 0,
-    @Json(name = "upiId") val upiId: String = "",
-    @Json(name = "qrCodeUrl") val qrCodeUrl: String = "",
-    @Json(name = "upiApps") val upiApps: List<UpiApp> = emptyList()
-)
-
-data class UpiApp(
-    @Json(name = "name") val name: String = "",
-    @Json(name = "icon") val icon: String = ""
-)
-
-data class PaymentResponse(
-    @Json(name = "paymentId") val paymentId: String = "",
-    @Json(name = "status") val status: String = "",
-    @Json(name = "message") val message: String = ""
-)
-
-/** POST /payments/booking/{bookingId}/gateway-order */
 data class GatewayOrder(
-    @Json(name = "provider") val provider: String = "",
     @Json(name = "keyId") val keyId: String = "",
     @Json(name = "orderId") val orderId: String = "",
     @Json(name = "amount") val amount: Int = 0,
-    @Json(name = "advanceAmount") val advanceAmount: Int = 0,
     @Json(name = "currency") val currency: String = "INR",
-    @Json(name = "bookingId") val bookingId: String = "",
     @Json(name = "prefill") val prefill: GatewayPrefill? = null
 )
 
 data class GatewayPrefill(
-    @Json(name = "name") val name: String? = null,
-    @Json(name = "contact") val contact: String? = null
+    @Json(name = "name") val name: String = "",
+    @Json(name = "contact") val contact: String = ""
 )
 
-/** POST /payments/gateway/verify */
 data class GatewayVerifyRequest(
-    @Json(name = "razorpay_order_id") val orderId: String,
-    @Json(name = "razorpay_payment_id") val paymentId: String,
-    @Json(name = "razorpay_signature") val signature: String
+    @Json(name = "orderId") val orderId: String,
+    @Json(name = "paymentId") val paymentId: String,
+    @Json(name = "signature") val signature: String
 )
 
 data class GatewayVerifyResult(
@@ -730,7 +690,6 @@ data class GatewayBooking(
     @Json(name = "status") val status: String = ""
 )
 
-/** GET /payments/booking/{bookingId}/status */
 data class GatewayStatus(
     @Json(name = "paymentStatus") val paymentStatus: String = "",
     @Json(name = "gatewayStatus") val gatewayStatus: String? = null,

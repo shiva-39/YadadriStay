@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
-import { Link, useParams, useNavigate } from 'react-router-dom'
-import { CheckCircle, Calendar, MapPin, Heart, Loader2, CreditCard, Shield, Truck, Mail, Users } from 'lucide-react'
+import { Link, useParams } from 'react-router-dom'
+import { CheckCircle, Calendar, MapPin, Heart, CreditCard, Shield, Truck, Mail, Users } from 'lucide-react'
 import { bookingsAPI } from '../services/api'
 import { useRealtime } from '../services/sync'
 import { useAuth } from '../context/AuthContext'
@@ -9,7 +9,6 @@ import toast from 'react-hot-toast'
 export default function BookingConfirmation() {
   const { bookingId } = useParams()
   const { isAuthenticated } = useAuth()
-  const navigate = useNavigate()
   const [booking, setBooking] = useState(null)
   const [loading, setLoading] = useState(true)
 
@@ -80,15 +79,6 @@ export default function BookingConfirmation() {
     )
   }
 
-  const formatDateShort = (dateStr) => {
-    if (!dateStr) return ''
-    return new Date(dateStr).toLocaleDateString('en-IN', {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-    })
-  }
-
   const dateNights = Math.round((new Date(booking.checkOutDate) - new Date(booking.checkInDate)) / 86400000)
   const nights = Number.isFinite(dateNights) && dateNights > 0 ? dateNights : (booking.nights || 1)
   const guestCount = typeof booking.guests === 'number'
@@ -97,22 +87,22 @@ export default function BookingConfirmation() {
 
   const statusColors = {
     pending_payment: 'bg-yellow-100 text-yellow-800',
-    pending_verification: 'bg-blue-100 text-blue-800',
     confirmed: 'bg-green-100 text-green-800',
     checked_in: 'bg-purple-100 text-purple-800',
     completed: 'bg-gray-100 text-gray-800',
     cancelled: 'bg-red-100 text-red-800',
     refunded: 'bg-orange-100 text-orange-800',
+    expired: 'bg-red-100 text-red-800',
   }
 
   const statusLabels = {
     pending_payment: 'Pending Payment',
-    pending_verification: 'Pending Verification',
     confirmed: 'Confirmed',
     checked_in: 'Checked In',
     completed: 'Completed',
     cancelled: 'Cancelled',
     refunded: 'Refunded',
+    expired: 'Expired',
   }
 
   return (
@@ -127,7 +117,7 @@ export default function BookingConfirmation() {
             </h1>
             <p className="text-green-100 text-lg">Your booking at {booking.lodge?.name || 'the lodge'} is saved</p>
             <div className="mt-6 inline-flex items-center gap-4 bg-white/20 rounded-xl px-6 py-3">
-              <span className="font-bold text-lg">{booking.bookingId || booking.bookingId || 'BK-' + bookingId}</span>
+              <span className="font-bold text-lg">{booking.bookingId || 'BK-' + bookingId}</span>
             </div>
           </div>
 
@@ -215,7 +205,7 @@ export default function BookingConfirmation() {
                   </div>
                   <div>
                     <p className="text-sm text-gray-500">Payment Status</p>
-                    <p className="font-semibold capitalize">{booking.payment?.status || 'Pending'}</p>
+                    <p className="font-semibold capitalize">{String(booking.payment?.status || 'pending').replace(/_/g, ' ')}</p>
                   </div>
                 </div>
               </div>

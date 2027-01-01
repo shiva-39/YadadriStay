@@ -41,7 +41,7 @@ const ensureUploadsDir = () => {
     fs.mkdirSync(UPLOADS_DIR, { recursive: true });
   }
   // Create subdirectories for different upload types
-  const subDirs = ['payments', 'lodges', 'rooms', 'reviews', 'complaints', 'profiles', 'upi', 'documents'];
+  const subDirs = ['lodges', 'rooms', 'reviews', 'complaints', 'profiles', 'documents'];
   for (const dir of subDirs) {
     const dirPath = path.join(UPLOADS_DIR, dir);
     if (!fs.existsSync(dirPath)) {
@@ -84,11 +84,9 @@ const diskStorage = multer.diskStorage({
   destination: (req, file, cb) => {
     // Determine subdirectory based on field name or route
     let subDir = 'misc';
-    if (file.fieldname === 'screenshot') subDir = 'payments';
-    else if (file.fieldname === 'images') subDir = 'lodges';
+    if (file.fieldname === 'images') subDir = 'lodges';
     else if (file.fieldname === 'videos') subDir = 'lodges';
     else if (file.fieldname === 'profileImage') subDir = 'profiles';
-    else if (file.fieldname === 'qrCode') subDir = 'upi';
     else if (file.fieldname === 'attachments') subDir = 'complaints';
     else if (['gstCertificate', 'panCard', 'aadhaarCard', 'bankPassbook', 'ownershipProof'].includes(file.fieldname)) subDir = 'documents';
 
@@ -222,16 +220,6 @@ const uploadRoomImages = uploadMixed([
   { name: 'videos', maxCount: 3 },
 ]);
 
-// Payment screenshot - use single for single file upload
-const uploadPaymentScreenshot = multer({
-  storage,
-  fileFilter: imageFileFilter,
-  limits: {
-    fileSize: MAX_IMAGE_SIZE,
-    files: 1,
-  },
-}).single('screenshot');
-
 // Review images
 const uploadReviewImages = uploadImage('images', 5);
 
@@ -251,9 +239,6 @@ const uploadLodgeDocuments = uploadMixed([
   { name: 'bankPassbook', maxCount: 1 },
   { name: 'ownershipProof', maxCount: 1 },
 ]);
-
-// UPI QR Code
-const uploadUpiQrCode = uploadImage('qrCode', 1);
 
 /**
  * Error handler for multer
@@ -309,11 +294,9 @@ const processUploads = async (req, res, next) => {
     if (useCloudinary) {
       const { uploadBuffer } = require('../utils/cloudinary');
       const uploadPromises = req.files.map(async (file) => {
-        const folder = file.fieldname === 'screenshot' ? 'yadadri-stay/payments'
-                      : file.fieldname === 'images' ? 'yadadri-stay/lodges'
+        const folder = file.fieldname === 'images' ? 'yadadri-stay/lodges'
                       : file.fieldname === 'videos' ? 'yadadri-stay/lodges'
                       : file.fieldname === 'profileImage' ? 'yadadri-stay/profiles'
-                      : file.fieldname === 'qrCode' ? 'yadadri-stay/upi'
                       : file.fieldname === 'attachments' ? 'yadadri-stay/complaints'
                       : 'yadadri-stay/misc';
 
@@ -371,12 +354,10 @@ module.exports = {
   uploadMixed,
   uploadLodgeImages,
   uploadRoomImages,
-  uploadPaymentScreenshot,
   uploadReviewImages,
   uploadComplaintAttachments,
   uploadProfileImage,
   uploadLodgeDocuments,
-  uploadUpiQrCode,
   handleUploadError,
   processUploads,
   getLocalFileUrl,

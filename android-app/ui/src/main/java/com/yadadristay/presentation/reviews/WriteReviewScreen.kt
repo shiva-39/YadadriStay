@@ -107,12 +107,9 @@ fun WriteReviewScreen(
                             overallRating = uiState.overallRating,
                             categoryRatings = uiState.categoryRatings,
                             reviewText = uiState.reviewText,
-                            images = uiState.images,
                             onOverallRatingChange = { viewModel.setOverallRating(it) },
                             onCategoryRatingChange = { category, rating -> viewModel.setCategoryRating(category, rating) },
                             onReviewTextChange = { viewModel.setReviewText(it) },
-                            onAddImageClick = { viewModel.addImage() },
-                            onRemoveImageClick = { viewModel.removeImage(it) },
                             onSubmitClick = { viewModel.submitReview() },
                             isSubmitting = uiState.isSubmitting
                         )
@@ -142,12 +139,9 @@ fun WriteReviewContent(
     overallRating: Int,
     categoryRatings: Map<String, Int>,
     reviewText: String,
-    images: List<String>,
     onOverallRatingChange: (Int) -> Unit,
     onCategoryRatingChange: (String, Int) -> Unit,
     onReviewTextChange: (String) -> Unit,
-    onAddImageClick: () -> Unit,
-    onRemoveImageClick: (String) -> Unit,
     onSubmitClick: () -> Unit,
     isSubmitting: Boolean,
     modifier: Modifier = Modifier.fillMaxWidth()
@@ -208,20 +202,6 @@ fun WriteReviewContent(
                 leadingIcon = Icons.Filled.Note,
                 singleLine = false,
                 modifier = Modifier.fillMaxWidth()
-            )
-
-            // Photos
-            Text(
-                text = str(context, Str.add_photos),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                color = Brand.TextPrimary
-            )
-
-            PhotoPicker(
-                images = images,
-                onAddClick = onAddImageClick,
-                onRemoveClick = onRemoveImageClick
             )
 
             // Submit
@@ -372,108 +352,6 @@ fun CategoryRatingsInput(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-fun PhotoPicker(
-    images: List<String>,
-    onAddClick: () -> Unit,
-    onRemoveClick: (String) -> Unit,
-    modifier: Modifier = Modifier.fillMaxWidth()
-) {
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            images.forEach { image ->
-                ImagePreview(
-                    imageUrl = image,
-                    onRemove = { onRemoveClick(image) }
-                )
-            }
-
-            if (images.size < 5) {
-                Box(
-                    modifier = Modifier
-                        .size(80.dp)
-                        .background(Brand.PrimaryTint, RoundedCornerShape(12.dp))
-                        .clickable(onClick = onAddClick),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.AddAPhoto,
-                            contentDescription = null,
-                            tint = Brand.Primary,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Text(
-                            text = str(LocalContext.current, Str.add_photo),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Brand.Primary
-                        )
-                    }
-                }
-            }
-        }
-
-        if (images.isEmpty()) {
-            Text(
-                text = str(LocalContext.current, Str.no_photos_added),
-                fontSize = 12.sp,
-                color = Brand.TextSecondary
-            )
-        }
-    }
-}
-
-@Composable
-fun ImagePreview(
-    imageUrl: String,
-    onRemove: () -> Unit,
-    modifier: Modifier = Modifier.size(80.dp)
-) {
-    Box(
-        modifier = modifier
-            .background(Brand.InputFill, RoundedCornerShape(12.dp)),
-        contentAlignment = Alignment.TopEnd
-    ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Filled.PhotoCamera,
-                contentDescription = null,
-                tint = Brand.TextSecondary,
-                modifier = Modifier.size(26.dp)
-            )
-        }
-
-        Box(
-            modifier = Modifier
-                .padding(4.dp)
-                .size(22.dp)
-                .background(Color(0xCC0F172A), CircleShape)
-                .clickable(onClick = onRemove),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Close,
-                contentDescription = "Remove",
-                tint = Color.White,
-                modifier = Modifier.size(14.dp)
-            )
         }
     }
 }

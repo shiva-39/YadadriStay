@@ -6,7 +6,6 @@ import {
   Search,
   CreditCard,
   Eye,
-  MoreHorizontal,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -18,7 +17,6 @@ import { format, parseISO } from 'date-fns';
 const STATUS_OPTIONS = [
   { value: '', label: 'All Statuses' },
   { value: 'pending_payment', label: 'Pending Payment' },
-  { value: 'pending_verification', label: 'Pending Verification' },
   { value: 'confirmed', label: 'Confirmed' },
   { value: 'checked_in', label: 'Checked In' },
   { value: 'completed', label: 'Completed' },
@@ -29,7 +27,6 @@ const STATUS_OPTIONS = [
 
 const STATUS_CONFIG = {
   pending_payment: { label: 'Pending Payment', color: 'badge-warning' },
-  pending_verification: { label: 'Pending Verification', color: 'badge-info' },
   confirmed: { label: 'Confirmed', color: 'badge-success' },
   checked_in: { label: 'Checked In', color: 'badge-info' },
   completed: { label: 'Completed', color: 'badge-gray' },
@@ -41,10 +38,7 @@ const STATUS_CONFIG = {
 
 const PAYMENT_BADGE = {
   awaiting_payment: 'badge-warning',
-  payment_submitted: 'badge-info',
-  pending_verification: 'badge-info',
   verified: 'badge-success',
-  rejected: 'badge-danger',
   refund_pending: 'badge-warning',
   refunded: 'badge-gray',
   expired: 'badge-gray',
@@ -431,10 +425,10 @@ export default function Bookings() {
                       <dt className="text-gray-500">Balance Due</dt>
                       <dd className="font-medium text-red-600">₹{(viewingBooking.pricing?.remainingAmount || 0).toLocaleString('en-IN')}</dd>
                     </div>
-                    {viewingBooking.payment?.upi?.transactionRef && (
+                    {viewingBooking.payment?.gateway?.paymentId && (
                       <div className="flex justify-between">
-                        <dt className="text-gray-500">Transaction Ref</dt>
-                        <dd className="font-mono">{viewingBooking.payment.upi.transactionRef}</dd>
+                        <dt className="text-gray-500">Razorpay Payment ID</dt>
+                        <dd className="font-mono">{viewingBooking.payment.gateway.paymentId}</dd>
                       </div>
                     )}
                   </dl>

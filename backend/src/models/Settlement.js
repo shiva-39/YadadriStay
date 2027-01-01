@@ -141,29 +141,35 @@ settlementSchema.pre('save', function (next) {
 
 // Static method to create settlement from payment
 settlementSchema.statics.createFromPayment = async function (payment) {
-  const Booking = mongoose.model('Booking');
-  const Lodge = mongoose.model('Lodge');
-  const User = mongoose.model('User');
+  const Booking = require('./Booking');
+  const Lodge = require('./Lodge');
+  const LodgeOwner = require('./LodgeOwner');
+  const AdminSettings = require('./AdminSettings');
 
-  const booking = await Booking.findById(payment.booking).populate('lodge');
+  const booking = await Booking.findById(payment.booking);
   if (!booking) return null;
 
-  const lodge = await Lodge.findById(booking.lodge).populate('owner');
+  const lodge = await Lodge.findById(booking.lodge);
   if (!lodge || !lodge.owner) return null;
 
-  const owner = await User.findById(lodge.owner);
+  // Read the discriminator document directly to get owner-only fields.
+  const owner = await LodgeOwner.findById(lodge.owner);
   if (!owner) return null;
 
   // Check if settlement already exists
   const existing = await this.findOne({ payment: payment._id });
   if (existing) return existing;
 
-  const advancePercentage = booking.pricing.advancePercentage;
-  const platformFeePercentage = 0; // No platform fee initially
-  const taxPercentage = 18; // GST on platform fee
+  // Commission rate: owner-specific rate if set, else the platform default.
+  const settings = await AdminSettings.getSettings();
+  const ownerRate = Number(owner.commissionRate) || 0;
+  const platformRate = Number(settings.commissions?.platformCommissionPercentage) || 0;
+  const platformFeePercentage = ownerRate > 0 ? ownerRate : platformRate;
+  const taxPercentage = Number(settings.commissions?.gstOnCommission);
+  const gstRate = Number.isFinite(taxPercentage) ? taxPercentage : 18;
 
   const platformFee = (payment.amount * platformFeePercentage) / 100;
-  const taxOnFee = (platformFee * taxPercentage) / 100;
+  const taxOnFee = (platformFee * gstRate) / 100;
   const settlementAmount = payment.amount - platformFee - taxOnFee;
 
   // Determine cycle dates
@@ -258,7 +264,7 @@ settlementSchema.statics.getPendingForOwner = function (ownerId) {
   return this.find({ lodgeOwner: ownerId, status: 'pending' })
     .populate('booking', 'bookingId checkInDate checkOutDate')
     .populate('lodge', 'name')
-    .populate('payment', 'paymentId upi.transactionRef')
+    .populate('payment', 'paymentId status amount gateway')
     .sort({ createdAt: 1 });
 };
 
